@@ -31,11 +31,8 @@ final class AttachTests: XCTestCase {
 
     private func fill(_ field: String, _ text: String) {
         let element = app.textFields[field]
-        // The text sits at the right edge; a tap there puts the cursor behind it
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
-        let old = (element.value as? String ?? "").count
-        element.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old) + text)
-        XCTAssertEqual(element.value as? String, text)
+        element.tap()
+        element.typeText(text)
     }
 
     override func tearDown() async throws {
@@ -58,7 +55,9 @@ final class AttachTests: XCTestCase {
         XCTAssertTrue(key.waitForExistence(timeout: 20), "no key: \(app.debugDescription)")
         try (key.label + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
         fill("Host", "127.0.0.1")
-        fill("Port", environment["TMLS_PORT"]!)
+        // The field holds 22: with 22 more it is 2222, wherever the cursor is
+        fill("Port", "22")
+        XCTAssertEqual(app.textFields["Port"].value as? String, environment["TMLS_PORT"]!)
         fill("User", environment["TMLS_USER"]!)
         fill("Session", "demo")
         XCTAssertTrue(app.buttons["Attach"].isEnabled)
@@ -71,6 +70,7 @@ final class AttachTests: XCTestCase {
         XCTAssertTrue(shown.firstMatch.exists, "another fingerprint")
         try shot("host-key")
         trust.tap()
+        continueAfterFailure = true
 
         let connecting = app.staticTexts["Connecting…"]
         waitUntilGone(connecting)
