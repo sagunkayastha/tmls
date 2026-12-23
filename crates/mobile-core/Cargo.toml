@@ -1,0 +1,18 @@
+[package]
+name = "mobile-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "tmls for iPad: SSH connection and terminal stream for one tmux session (no UI)"
+
+[lib]
+name = "mobile_core"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[dependencies]
+# ring instead of the default aws-lc-rs: builds for iOS without cmake. No RSA: Ed25519 and ECDSA host keys.
+russh = { version = "=0.67.1", default-features = false, features = [
+    "ring", "kex-ecdh", "kex-mlkem", "key-ecdsa", "cipher-aes-gcm", "cipher-aes-ctr",
+] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+uniffi = "=0.33.0"

@@ -1,0 +1,32 @@
+# iPad app: Linux tests, then an unsigned .ipa. Uses no secrets; the token can only read.
+name: ipad
+on:
+  push:
+    branches: [ipad]
+permissions:
+  contents: read
+concurrency:
+  group: ipad
+  cancel-in-progress: true
+env:
+  RUSTUP_TOOLCHAIN: 1.96.1
+  CARGO_TERM_COLOR: never
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+jobs:
+  ios-rust:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.1 --profile minimal --target aarch64-apple-ios
+      - name: mobile-core for iOS
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        run: |
+          cargo build --locked --release -p mobile-core --target aarch64-apple-ios
+          ls -l target/aarch64-apple-ios/release/libmobile_core.a
+      - name: client-core for iOS (information for phase 1)
+        continue-on-error: true
+        run: cargo check --locked -p client-core --target aarch64-apple-ios
