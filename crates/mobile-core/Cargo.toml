@@ -9,10 +9,20 @@ description = "tmls for iPad: SSH connection and terminal stream for one tmux se
 name = "mobile_core"
 crate-type = ["lib", "staticlib", "cdylib"]
 
+[features]
+# only for the program that writes the Swift bindings
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
 [dependencies]
 # ring instead of the default aws-lc-rs: builds for iOS without cmake. No RSA: Ed25519 and ECDSA host keys.
 russh = { version = "=0.67.1", default-features = false, features = [
     "ring", "kex-ecdh", "kex-mlkem", "key-ecdsa", "cipher-aes-gcm", "cipher-aes-ctr",
 ] }
+rand = { version = "0.10", features = ["thread_rng"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
 uniffi = "=0.33.0"
