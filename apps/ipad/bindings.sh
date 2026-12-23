@@ -1,0 +1,14 @@
+#!/bin/bash
+# Writes the Swift bindings of crates/mobile-core. Run it after a change to the crate's public
+# functions and types; the workflow checks that the result is committed. Any system with Rust.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+target=${CARGO_TARGET_DIR:-target}
+cargo build --locked -p mobile-core
+lib=$target/debug/libmobile_core.so
+[ -e "$lib" ] || lib=$target/debug/libmobile_core.dylib
+out="$target/swift-bindings"
+cargo run --locked -q -p mobile-core --features bindgen --bin uniffi-bindgen -- generate "$lib" --language swift --no-format --out-dir "$out"
+cp "$out/mobile_core.swift" apps/ipad/tmls/Generated/mobile_core.swift
+cp "$out/mobile_coreFFI.h" apps/ipad/MobileCoreFFI/mobile_coreFFI.h
+cp "$out/mobile_coreFFI.modulemap" apps/ipad/MobileCoreFFI/module.modulemap
