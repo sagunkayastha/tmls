@@ -46,6 +46,7 @@ final class TerminalModel {
         view.keyboardAppearance = .dark
         view.overrideUserInterfaceStyle = .dark
         view.inputAccessoryView?.overrideUserInterfaceStyle = .dark
+        view.inputAccessoryView?.backgroundColor = UIColor(white: 0.11, alpha: 1)
         view.contentInsetAdjustmentBehavior = .never
         view.accessibilityIdentifier = "terminal"
         view.terminalDelegate = self

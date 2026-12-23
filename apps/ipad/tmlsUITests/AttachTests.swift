@@ -79,15 +79,21 @@ final class AttachTests: XCTestCase {
         try shot("attached")
         let portrait = run("stty size", "portrait")
 
-        // The key row: Esc, Tab, an arrow, then Ctrl with D from the keyboard
+        // The key row, from the left esc, ctrl, tab … and from the right two switches and the
+        // arrows; then Ctrl with D from the keyboard
+        let row = app.buttons["esc"].frame.midY
+        let keys = app.buttons.allElementsBoundByIndex.filter { abs($0.frame.midY - row) < 4 }
+            .sorted { $0.frame.minX < $1.frame.minX }
         app.typeText("cat -v > \(folder.path())/keys\n")
         app.buttons["esc"].tap()
+        keys[2].tap()
+        for fromRight in [4, 5, 6, 3] { keys[keys.count - fromRight].tap() }
         app.typeText("x\n")
         app.buttons["ctrl"].tap()
         app.typeText("d")
         let after = run("echo done", "after-keys")
         XCTAssertEqual(after, "done\n")
-        XCTAssertEqual(read("keys"), "^[x\n")
+        XCTAssertEqual(read("keys"), "^[\t^[[A^[[B^[[D^[[Cx\n")
 
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 2)
@@ -112,5 +118,9 @@ final class AttachTests: XCTestCase {
         app.buttons["Log"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))
         try shot("log")
+        // Without this the drop could have been none: the log must tell of it
+        let log = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'app left'")).firstMatch.label
+        XCTAssertTrue(log.contains(" lost: "), log)
+        XCTAssertGreaterThanOrEqual(log.components(separatedBy: " attached").count - 1, 2, log)
     }
 }

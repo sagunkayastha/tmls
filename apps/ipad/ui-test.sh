@@ -31,8 +31,10 @@ C
 export TMUX_TMPDIR=$d/tmux
 tmux -u -f /dev/null new-session -d -s demo -x 80 -y 24 "sh $d/demo.sh"
 tmux set -g status-right ""
+# A connection is a monitor process and its child: only killing both drops it
+below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }
 ( while [ ! -e "$d/drop" ]; do sleep 0.2; done
-  pkill -KILL -P $sshd || true
+  kill -KILL $(below $sshd)
   touch "$d/dropped" ) &
 drop=$!
 trap 'kill $sshd $drop 2>/dev/null || true; tmux kill-server || true' EXIT
