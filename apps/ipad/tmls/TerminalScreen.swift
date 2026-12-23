@@ -14,6 +14,9 @@ struct TerminalScreen: View {
             .overlay(alignment: .top) { status }
             .navigationTitle(terminal.name)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbarBackground(.black, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Reconnect", systemImage: "arrow.clockwise") { terminal.connect() }

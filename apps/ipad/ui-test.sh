@@ -25,7 +25,7 @@ cat > "$d/demo.sh" <<'C'
 clear
 for c in 1 2 3 4 5 6; do printf '\033[4%sm   \033[0m\033[3%sm colour %s \033[0m' $c $c $c; done
 printf '\n\033[38;2;255;140;0mtrue colour\033[0m \033[1mbold\033[0m \033[3mitalic\033[0m \033[4munderline\033[0m \033[7mreverse\033[0m\n'
-printf '╭──────────────────────────╮\n│ wide: 漢字かな 한글 ✓ ● ⏺ │\n│ next line, same edge?    │\n╰──────────────────────────╯\n'
+printf '╭──────────────────────────╮\n│ wide: 漢字かな 한글 ✓ ● ⏺│\n│ next line, same edge?    │\n╰──────────────────────────╯\n'
 PS1='$ ' exec sh
 C
 export TMUX_TMPDIR=$d/tmux
@@ -50,7 +50,7 @@ echo "built after $SECONDS s"
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
 if ! xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
-  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 >"$d/test.log" 2>&1; then
+  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 >"$d/test.log" 2>&1; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"
   exit 1

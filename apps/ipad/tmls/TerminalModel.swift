@@ -37,10 +37,15 @@ final class TerminalModel {
         self.log = log
         self.acceptHostKey = acceptHostKey
         name = target.session
-        view = TerminalView(frame: .zero, font: .monospacedSystemFont(ofSize: 14, weight: .regular))
+        // A blinking cursor redraws all the time, which costs battery
+        var options = TerminalOptions.default
+        options.cursorStyle = .steadyBlock
+        view = TerminalView(frame: .zero, font: .monospacedSystemFont(ofSize: 14, weight: .regular), options: options)
         view.nativeBackgroundColor = .black
         view.nativeForegroundColor = UIColor(white: 0.9, alpha: 1)
         view.keyboardAppearance = .dark
+        view.overrideUserInterfaceStyle = .dark
+        view.inputAccessoryView?.overrideUserInterfaceStyle = .dark
         view.contentInsetAdjustmentBehavior = .never
         view.accessibilityIdentifier = "terminal"
         view.terminalDelegate = self
