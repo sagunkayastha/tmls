@@ -31,8 +31,17 @@ final class AttachTests: XCTestCase {
 
     private func fill(_ field: String, _ text: String) {
         let element = app.textFields[field]
-        element.tap()
-        element.typeText(text)
+        // The text sits at the right edge; a tap there puts the cursor behind it
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        let old = (element.value as? String ?? "").count
+        element.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old) + text)
+        XCTAssertEqual(element.value as? String, text)
+    }
+
+    override func tearDown() async throws {
+        guard (testRun?.failureCount ?? 0) > 0 else { return }
+        try shot("failed")
+        try app.debugDescription.write(to: folder.appending(path: "shots/failed.txt"), atomically: true, encoding: .utf8)
     }
 
     private func waitUntilGone(_ element: XCUIElement) {
@@ -49,10 +58,10 @@ final class AttachTests: XCTestCase {
         XCTAssertTrue(key.waitForExistence(timeout: 20), "no key: \(app.debugDescription)")
         try (key.label + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
         fill("Host", "127.0.0.1")
-        app.textFields["Port"].tap()
-        app.textFields["Port"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + environment["TMLS_PORT"]!)
+        fill("Port", environment["TMLS_PORT"]!)
         fill("User", environment["TMLS_USER"]!)
         fill("Session", "demo")
+        XCTAssertTrue(app.buttons["Attach"].isEnabled)
         app.buttons["Attach"].tap()
 
         // The fingerprint is the host's, and nothing goes on without a yes
