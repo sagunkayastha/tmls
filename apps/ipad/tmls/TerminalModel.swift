@@ -76,7 +76,7 @@ final class TerminalModel {
         generation += 1
         connection?.close()
         connection = nil
-        view.resignFirstResponder()
+        _ = view.resignFirstResponder()
     }
 
     func sceneChanged(active: Bool) {
@@ -106,7 +106,7 @@ final class TerminalModel {
         wasAttached = true
         failures = 0
         if let size { connection?.resize(cols: UInt32(size.cols), rows: UInt32(size.rows)) }
-        view.becomeFirstResponder()
+        _ = view.becomeFirstResponder()
     }
 
     fileprivate func closed(_ generation: Int, _ reason: CloseReason) {

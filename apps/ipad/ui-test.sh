@@ -40,7 +40,20 @@ trap 'kill $sshd $drop 2>/dev/null || true; tmux kill-server || true' EXIT
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 export TEST_RUNNER_TMLS_FOLDER=$d TEST_RUNNER_TMLS_PORT=$port TEST_RUNNER_TMLS_USER=$(id -un)
 export TEST_RUNNER_TMLS_FINGERPRINT=$(ssh-keygen -lf "$d/hostkey.pub" | cut -d' ' -f2)
-xcodebuild test -project tmls.xcodeproj -scheme tmls -configuration Release -quiet \
-  -destination "platform=iOS Simulator,name=${SIMULATOR:-iPad Pro 11-inch (M5)}" \
-  -derivedDataPath "$d/build" -onlyUsePackageVersionsFromResolvedFile \
-  -skipPackagePluginValidation ARCHS=arm64
+name=${SIMULATOR:-iPad Pro 11-inch (M5)}
+xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1 &
+boot=$!
+common=(-project tmls.xcodeproj -scheme tmls -configuration Release -derivedDataPath "$d/build"
+  -destination "platform=iOS Simulator,name=$name" -onlyUsePackageVersionsFromResolvedFile
+  -skipPackagePluginValidation ARCHS=arm64)
+xcodebuild build-for-testing -quiet "${common[@]}"
+echo "built after $SECONDS s"
+wait $boot
+echo "simulator up after $SECONDS s"
+if ! xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
+  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 >"$d/test.log" 2>&1; then
+  grep -v "IDETestOperationsObserverDebug" "$d/test.log" | tail -60
+  xcrun xcresulttool get test-results summary --path "$d/result.xcresult" || true
+  exit 1
+fi
+echo "passed after $SECONDS s"
