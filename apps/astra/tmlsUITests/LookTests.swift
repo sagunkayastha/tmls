@@ -10,7 +10,7 @@ final class LookTests: XCTestCase {
     private var shots = 0
 
     private func shot(_ name: String) throws {
-        guard ["today", "Board", "Focus", "question", "question-dark"].contains(name) else { return }
+        guard ["today", "transcript", "Board", "Focus", "question", "question-dark"].contains(name) else { return }
         shots += 1
         try XCUIScreen.main.screenshot().pngRepresentation
             .write(to: folder.appending(path: "shots/\(String(format: "%02d", shots))-\(name).png"))
@@ -83,7 +83,6 @@ final class LookTests: XCTestCase {
         app.launch()
 
         appears(app.buttons["Add a host"], "the first start")
-        try shot("first-start")
         app.buttons["Add a host"].tap()
         let key = app.staticTexts["publicKey"]
         appears(key, "the key")
@@ -114,6 +113,28 @@ final class LookTests: XCTestCase {
         appears(any("astraLayout"), "layout picker")
         Thread.sleep(forTimeInterval: 1)
         try shot("today")
+        // A question, its whole command, a message that waits, the answer
+        openSession("api-refactor")
+        appears(text("I will move the payment columns"), "the chat")
+        appears(any("showQuestion"), "review request")
+        XCTAssertFalse(app.buttons["Approve"].exists)
+        Thread.sleep(forTimeInterval: 0.5)
+        try shot("transcript")
+        any("showQuestion").tap()
+        let command = any("dialogText")
+        appears(command, "the command")
+        appears(text("make migrate ENV=staging \\\n  && make check ENV=staging"), "all of the command")
+        appears(app.buttons["Approve"], "review controls")
+        Thread.sleep(forTimeInterval: 0.5)
+        try shot("question")
+        try "stop".write(to: folder.appending(path: "tour-end"), atomically: true, encoding: .utf8)
+        try appearance("dark")
+        try shot("question-dark")
+        try appearance("light")
+        app.buttons["Close"].tap()
+        waitUntilGone(command)
+        any("astraHome").tap()
+        appears(any("openWaiting"), "back to inbox")
         for layout in ["Board", "Focus", "Split"] {
             any("astraLayout").tap()
             appears(app.buttons[layout], layout)
@@ -141,44 +162,32 @@ final class LookTests: XCTestCase {
                 }
             }
         }
-        try "stop".write(to: folder.appending(path: "tour-end"), atomically: true, encoding: .utf8)
 
-        // A question, its whole command, a message that waits, the answer
         openSession("api-refactor")
-        appears(text("I will move the payment columns"), "the chat")
-        let command = any("dialogText")
-        appears(command, "the command")
-        appears(text("make migrate ENV=staging \\\n  && make check ENV=staging"), "all of the command")
-        try shot("question")
-        try appearance("dark")
-        try shot("question-dark")
-        try appearance("light")
+        appears(any("showQuestion"), "request still pending")
         let message = any("message")
         message.tap()
         message.typeText("Then tell me how long it took")
         app.buttons["Send"].tap()
         appears(text("Goes out after the answer"), "the queued message")
-        try shot("queued")
-        // No Approve without the command: with little room the card is one line
+        // The keyboard must yield to the full review sheet.
         if !app.buttons["Approve"].exists {
             any("showQuestion").tap()
             appears(app.buttons["Approve"], "the answers after Show")
         }
         XCTAssertGreaterThan(any("dialogText").frame.height, 60, "Approve without a readable command")
         XCTAssertTrue(text("make migrate ENV=staging").isHittable, "the command is not in sight")
-        try shot("shown-again")
         app.buttons["Approve"].tap()
         appears(text("Approved"), "the confirmation")
-        try shot("approved")
         appears(text("That worked."), "the reply")
         appears(text("You wrote 29 characters"), "the queued message has gone out", within: 30)
-        try shot("chat")
 
         // To the next question, and no
         any("nextQuestion").tap()
         appears(app.navigationBars["greeting"], "the next question")
+        appears(any("showQuestion"), "edit review")
+        any("showQuestion").tap()
         appears(text("Do you want to make this edit to greeting.txt?"), "the edit")
-        try shot("next-question")
         app.buttons["Reject"].tap()
         appears(text("Interrupted"), "the rejection in the chat")
 
@@ -187,18 +196,14 @@ final class LookTests: XCTestCase {
         appears(app.navigationBars["web-page"], "the last question")
         appears(app.buttons["Open terminal"], "the way to the terminal")
         XCTAssertFalse(app.buttons["Approve"].exists)
-        try shot("unclear")
         app.buttons["Open terminal"].tap()
         appears(any("terminal"), "the terminal")
         Thread.sleep(forTimeInterval: 3)
-        try shot("unclear-terminal")
 
         any("today").tap()
         appears(app.buttons["openWaiting"], "today again")
-        try shot("today-again")
         openSession("notes-cli")
         appears(text("It writes three formats"), "the reply with a list")
-        try shot("markdown")
 
         try terminal()
     }
@@ -213,7 +218,6 @@ final class LookTests: XCTestCase {
         waitUntilGone(app.staticTexts["Connecting…"])
         appears(app.keyboards.firstMatch, "the keyboard")
         Thread.sleep(forTimeInterval: 2)
-        try shot("terminal")
         continueAfterFailure = true
         let landscape = run("stty size", "landscape")
 
@@ -235,7 +239,6 @@ final class LookTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 3)
         XCTAssertNotEqual(run("stty size", "portrait"), landscape)
-        try shot("terminal-portrait")
 
         // ui-test.sh sees the file and kills the connections to desk
         try "x".write(to: folder.appending(path: "drop"), atomically: true, encoding: .utf8)
@@ -248,6 +251,5 @@ final class LookTests: XCTestCase {
         app.activate()
         Thread.sleep(forTimeInterval: 5)
         XCTAssertEqual(run("echo here", "after-return"), "here\n")
-        try shot("after-return")
     }
 }

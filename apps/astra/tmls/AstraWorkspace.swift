@@ -31,8 +31,7 @@ struct AstraWorkspace: View {
             } else if look == .split {
                 NavigationSplitView(columnVisibility: $window.columns,
                                     preferredCompactColumn: $window.compactColumn) {
-                    SessionList()
-                        .navigationTitle(app.waiting.isEmpty ? "Sessions" : "\(app.waiting.count) waiting")
+                    AstraRail()
                         .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 440)
                 } detail: {
                     workspace
@@ -51,13 +50,14 @@ struct AstraWorkspace: View {
         NavigationStack {
             Group {
                 if let session = app.session(window.open) {
-                    SessionDetail(session: session).id(session.id)
+                    AstraConversation(session: session).id(session.id).transition(.opacity)
                 } else if look == .split || app.hosts.isEmpty {
-                    TodayView()
+                    AstraHome()
                 } else {
                     SessionDeck(focus: look == .focus)
                 }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: window.open)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {

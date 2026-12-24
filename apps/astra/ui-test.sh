@@ -111,5 +111,5 @@ if [ $failed = 1 ]; then
 
   exit 1
 fi
-(cd "$d/shots" && test -s tour.mp4 && test -s *-today.png && test -s *-Board.png && test -s *-Focus.png)
+(cd "$d/shots" && test -s tour.mp4 && test -s 01-today.png && test -s 02-transcript.png && test -s 03-question.png && test -s *-Board.png && test -s *-Focus.png)
 echo "passed after $SECONDS s"

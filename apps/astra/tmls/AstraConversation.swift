@@ -1,0 +1,238 @@
+import SwiftUI
+
+struct AstraConversation: View {
+    let session: SessionModel
+    @Environment(WindowModel.self) private var window
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let terminal = window.pane(of: session) == .terminal
+        Group {
+            if terminal { TerminalPane(session: session) }
+            else { Transcript(session: session) }
+        }
+        .navigationTitle(session.row.name)
+        .navigationSubtitle(session.subtitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let next = app.nextQuestion(after: session.id) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Next question", systemImage: "arrow.right.circle") { window.nextQuestion() }
+                        .accessibilityHint(next.row.name)
+                        .accessibilityIdentifier("nextQuestion")
+                }
+            }
+            if session.hasChat {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(terminal ? "Chat" : "Terminal", systemImage: terminal ? "bubble.left" : "terminal") {
+                        window.show(terminal ? .chat : .terminal, of: session)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct Transcript: View {
+    let session: SessionModel
+    @Environment(WindowModel.self) private var window
+    @FocusState private var typing: Bool
+    private struct Review: Identifiable {
+        let id = UUID()
+        let dialog: Dialog
+    }
+    @State private var review: Review?
+    @State private var atEnd = true
+
+    private var place: Binding<String?> {
+        Binding(get: { window.places[session.id] }, set: { window.places[session.id] = $0 })
+    }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 26) {
+                    ForEach(session.chat) { block in
+                        TranscriptEntry(block: block)
+                            .frame(maxWidth: 680, alignment: .leading)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, 22)
+            }
+            .contentMargins(.vertical, 20, for: .scrollContent)
+            .defaultScrollAnchor(.bottom)
+            .scrollPosition(id: place, anchor: .bottom)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.visibleRect.maxY >= geometry.contentSize.height - 36
+            } action: { _, bottom in atEnd = bottom }
+            .onChange(of: session.chat.last?.id) { old, new in
+                if atEnd || place.wrappedValue == old { place.wrappedValue = new }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if !atEnd, let last = session.chat.last {
+                    Button("Latest", systemImage: "arrow.down") {
+                        withAnimation(.smooth(duration: 0.24)) { reader.scrollTo(last.id, anchor: .bottom) }
+                    }
+                    .buttonStyle(.glass).padding(14)
+                }
+            }
+            .overlay {
+                if session.chat.isEmpty {
+                    if session.chatLoaded { Text("Start the conversation below").foregroundStyle(.secondary) }
+                    else { ProgressView() }
+                }
+            }
+        }
+        .accessibilityIdentifier("chat")
+        .safeAreaBar(edge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                decision
+                if !session.outgoing.isEmpty {
+                    ScrollView {
+                        ForEach(session.outgoing) { message in
+                            DeliveryLine(session: session, message: message)
+                        }
+                    }
+                    .frame(height: session.outgoing.count == 1 ? 68 : 112)
+                }
+                composer
+            }
+            .frame(maxWidth: 700).padding(.horizontal, 16).padding(.bottom, 10)
+            .frame(maxWidth: .infinity)
+        }
+        .sheet(item: $review) { snapshot in
+            AstraReview(session: session, dialog: snapshot.dialog)
+        }
+        .task(id: session.row.chat) { await session.followChat() }
+    }
+
+    @ViewBuilder private var decision: some View {
+        switch session.asking {
+        case .nothing: EmptyView()
+        case .unclear:
+            Button("Open terminal", systemImage: "terminal") { window.show(.terminal, of: session) }
+                .buttonStyle(.glassProminent)
+        case .permission(let dialog):
+            Button {
+                typing = false
+                review = Review(dialog: dialog)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+                    VStack(alignment: .leading) {
+                        Text(dialog.question).font(.headline)
+                        Text(dialog.title).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("Review").fontWeight(.semibold)
+                    Image(systemName: "chevron.right")
+                }
+                .padding(14).background(.background, in: .rect(cornerRadius: 18))
+                .overlay { RoundedRectangle(cornerRadius: 18).stroke(.orange.opacity(0.6)) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("showQuestion")
+        }
+    }
+
+    private var composer: some View {
+        @Bindable var session = session
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("To \(session.row.name) · \(session.hostLabel)").font(.caption.bold()).foregroundStyle(.secondary)
+            HStack(alignment: .bottom) {
+                TextField(session.takesMessages ? "Write a message" : "Queue a follow-up",
+                          text: $session.draft, axis: .vertical)
+                    .lineLimit(1...5).focused($typing).padding(.vertical, 8)
+                    .accessibilityIdentifier("message")
+                    .onKeyPress(.return, phases: .down) { key in
+                        guard !key.modifiers.contains(.shift) else { return .ignored }
+                        session.submit()
+                        return .handled
+                    }
+                if session.draft.isEmpty && session.row.state == .running {
+                    Button("Stop", systemImage: "stop.fill") { session.interrupt() }.buttonStyle(.bordered)
+                } else {
+                    Button("Send", systemImage: "arrow.up") { session.submit() }
+                        .buttonStyle(.glassProminent).labelStyle(.iconOnly)
+                        .disabled(session.draft.allSatisfy(\.isWhitespace))
+                }
+            }
+        }
+        .padding(14).glassEffect(.regular, in: .rect(cornerRadius: 24))
+    }
+}
+
+private struct DeliveryLine: View {
+    let session: SessionModel
+    let message: Outgoing
+
+    private var status: String {
+        switch message.state {
+        case .queued: session.asking == .nothing ? "Queued for the next turn" : "Goes out after the answer"
+        case .sending: "Sending…"
+        case .sent: "Sent"
+        case .failed(let error): error
+        }
+    }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(message.text).lineLimit(1)
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if message.state != .sending {
+                Menu("Message options", systemImage: "ellipsis.circle") {
+                    if message.state == .queued {
+                        Button("Edit") { session.edit(message.id) }
+                    }
+                    Button("Dismiss") { session.remove(message.id) }
+                }.labelStyle(.iconOnly)
+            }
+        }.padding(8)
+    }
+}
+
+private struct TranscriptEntry: View {
+    let block: ChatBlock
+
+    var body: some View {
+        switch block {
+        case .item(let item):
+            if item.kind == .user {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("You").font(.caption.bold()).foregroundStyle(Color.indigo)
+                    Text(item.text).textSelection(.enabled)
+                }
+                .padding(.leading, 16)
+                .overlay(alignment: .leading) { Capsule().fill(Color.indigo).frame(width: 3) }
+            } else if item.kind == .note {
+                Label(item.text, systemImage: item.failed ? "exclamationmark.triangle" : "info.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                MarkdownView(text: item.text)
+            }
+        case .tools(let items):
+            let failures = items.filter(\.failed).count
+            DisclosureGroup(failures == 0 ? "\(items.count) work steps" : "\(items.count) steps · \(failures) failed") {
+                ForEach(items, id: \.id) { item in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.subject.isEmpty ? item.text : item.subject).font(.headline)
+                        Text(item.detail).font(.callout.monospaced())
+                        if let output = item.output {
+                            Text(output).font(.footnote.monospaced())
+                                .foregroundStyle(item.failed ? Color.red : Color.secondary)
+                        }
+                    }
+                    .textSelection(.enabled).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .tint(.secondary)
+        }
+    }
+}
