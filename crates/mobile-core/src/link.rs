@@ -11,7 +11,7 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use crate::chat::{Conversation, read_script};
 use crate::connection::{CHECK_LIMIT, CONNECT_LIMIT, Connection, RUNTIME, exec, quote, sign_in};
-use crate::{Asking, ChatItem, CloseReason, Dialog, Login, dialog};
+use crate::{Asking, ChatItem, CloseReason, Dialog, Home, Login, dialog, home};
 
 const LIST_EVERY: Duration = Duration::from_secs(5);
 const LIST_LIMIT: Duration = Duration::from_secs(20);
@@ -400,6 +400,13 @@ impl HostLink {
             Ok(true)
         })
         .await
+    }
+
+    /// Reads the user's day from the files in `folder` on the host; `~/` in front is the home folder.
+    pub async fn home(&self, folder: String) -> Result<Home, ActError> {
+        let script = home::read_script(&folder).ok_or(ActError::BadInput)?;
+        let connection = self.shared.connection()?;
+        finish(async move { Ok(home::parse(&run(&connection, &sh(&script), Vec::new(), CHAT_LIMIT).await?)) }).await
     }
 
     /// The conversation with this id ([`SessionRow::chat`]). Reads nothing yet.

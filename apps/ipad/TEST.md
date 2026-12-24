@@ -23,6 +23,12 @@ question about the folder in the terminal first.
 - [ ] A session that starts to wait, or ends its turn, moves within about 5 seconds
 - [ ] Touch and hold a session: Open in New Window
 
+## Today
+- [ ] Hosts > a host > Day folder: the folder with needs.json and night.json. Today shows them beside the list
+- [ ] The list's first row, or Cmd-0, leads back to Today from a session
+- [ ] A part that is old says so in red; at most three entries, the others behind "more"
+- [ ] A host that was saved before this build is still there after the update
+
 ## Chat (Claude sessions)
 - [ ] The chat opens at its end; scrolling up in a long one is smooth
 - [ ] Bold text, code, tables and links are drawn; "Read 4 files, ran 1 command" unfolds

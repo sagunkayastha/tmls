@@ -34,6 +34,9 @@ struct SessionCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Session") {
+            Button("Today") { window?.showToday() }
+                .keyboardShortcut("0")
+                .disabled(window == nil)
             Button("Next Question") { window?.nextQuestion() }
                 .keyboardShortcut("j")
                 .disabled(window == nil || app.nextQuestion(after: window?.open) == nil)

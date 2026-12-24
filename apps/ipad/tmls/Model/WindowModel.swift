@@ -10,6 +10,8 @@ final class WindowModel {
     /// The open session
     var open: SessionID? { didSet { if open != oldValue { opened() } } }
     var columns = NavigationSplitViewVisibility.automatic
+    /// Where there is room for one column only
+    var compactColumn = NavigationSplitViewColumn.sidebar
     var showsHosts = false
     /// The lowest block in sight, for each chat
     var places: [SessionID: String] = [:]
@@ -30,6 +32,11 @@ final class WindowModel {
     func show(_ pane: Pane, of session: SessionModel) { panes[session.id] = pane }
 
     private func opened() { app.setFront(open) }
+
+    func showToday() {
+        open = nil
+        compactColumn = .detail
+    }
 
     /// To the next session that waits
     func nextQuestion() {

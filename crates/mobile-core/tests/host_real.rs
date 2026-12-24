@@ -179,3 +179,24 @@ fn only_the_user_can_accept_a_host() {
     });
     assert!(app.0.lock().unwrap().rows.is_empty());
 }
+
+#[test]
+fn reads_the_day_from_a_folder() {
+    let host = Host::new();
+    let day = host.dir.join("home/my day");
+    std::fs::create_dir_all(&day).unwrap();
+    let needs = r#"{"schema": 1, "data": {"items": [{"from": "blog", "text": "Publish the draft?"}]}}"#;
+    std::fs::write(day.join("needs.json"), needs).unwrap();
+    let (link, app) = start(&host);
+    app.wait("list", |t| t.states.contains(&HostState::Online).then_some(()));
+    let home = now(link.home("~/my day".into())).unwrap();
+    assert_eq!(home.needs.items[0].title, "Publish the draft?");
+    assert_eq!(home.failed.problem.as_deref(), Some("A file with timers is not in the folder"));
+    let machine = r#"{"schema": 1, "data": {"timers": [{"name": "copy", "ok": false}]}}"#;
+    std::fs::write(day.join("some machine.json"), machine).unwrap();
+    let home = now(link.home("~/my day".into())).unwrap();
+    assert_eq!((home.failed.items.len(), home.failed.problem, home.needs.items.len()), (1, None, 1));
+    // No such folder: said, not an empty day
+    assert!(now(link.home("/no/such".into())).unwrap().needs.problem.is_some());
+    assert_eq!(now(link.home(" ".into())), Err(ActError::BadInput));
+}

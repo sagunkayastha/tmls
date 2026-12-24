@@ -71,12 +71,13 @@ final class LookTests: XCTestCase {
     }
 
     /// `more` goes into the port field, which holds 22: the result is the same wherever the cursor is
-    private func addHost(_ name: String, port more: String) {
+    private func addHost(_ name: String, port more: String, day: String? = nil) {
         any("addHost").tap()
         fill("Name", name)
         fill("Host", "127.0.0.1")
         fill("Port", more)
         fill("User", environment["TMLS_USER"]!)
+        if let day { fill("Day folder", day) }
         app.buttons["Save"].tap()
         appears(any("addHost"), "the list of hosts")
     }
@@ -92,7 +93,7 @@ final class LookTests: XCTestCase {
         let key = app.staticTexts["publicKey"]
         appears(key, "the key")
         try (key.label + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
-        addHost("desk", port: "22")
+        addHost("desk", port: "22", day: folder.path + "/day")
         addHost("laptop", port: "222")
         try shot("hosts")
         app.buttons["Done"].tap()
@@ -110,7 +111,11 @@ final class LookTests: XCTestCase {
         for name in ["api-refactor", "search-index", "demo", "greeting", "notes-cli", "web-page"] {
             appears(any("session \(name)"), name)
         }
-        try shot("list")
+        appears(text("Choose a date format for the invoices"), "the day from the host's files")
+        XCTAssertTrue(text("nightly copy").exists && text("weather-map").exists, "failed and results")
+        XCTAssertFalse(text("Put aside").exists || text("Order seeds").exists, "more than three")
+        XCTAssertTrue(text("Old, from").exists, "an old file does not say so")
+        try shot("today")
 
         // A question, its whole command, a message that waits, the answer
         openSession("api-refactor")
@@ -162,6 +167,9 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         try shot("unclear-terminal")
 
+        any("today").tap()
+        appears(app.buttons["openWaiting"], "today again")
+        try shot("today-again")
         openSession("notes-cli")
         appears(text("It writes three formats"), "the reply with a list")
         try shot("markdown")

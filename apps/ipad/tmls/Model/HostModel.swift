@@ -8,6 +8,9 @@ struct HostAddress: Codable, Equatable, Identifiable {
     var host = ""
     var port: UInt16 = 22
     var user = ""
+    /// The folder with the files of the user's day, if this host has one. Optional: hosts saved
+    /// before it existed must still load
+    var dayFolder: String?
 
     var label: String { name.isEmpty ? host : name }
     /// Host keys belong to a host and port, as in known_hosts
@@ -22,6 +25,9 @@ final class HostModel: Identifiable {
     private(set) var address: HostAddress
     private(set) var state = HostState.connecting
     private(set) var sessions: [SessionModel] = []
+    /// The user's day as last read; it stays when the connection is gone
+    private(set) var day: Home?
+    private(set) var dayProblem: String?
 
     @ObservationIgnored private(set) var link: HostLink?
     @ObservationIgnored private unowned let app: AppModel
@@ -70,6 +76,7 @@ final class HostModel: Identifiable {
     func change(to address: HostAddress) {
         guard address != self.address else { return }
         let sameHost = (address.host, address.port, address.user) == (self.address.host, self.address.port, self.address.user)
+        if address.dayFolder != self.address.dayFolder { (day, dayProblem) = (nil, nil) }
         self.address = address
         if !sameHost {
             sessions = []
@@ -98,6 +105,17 @@ final class HostModel: Identifiable {
 
     func refresh() {
         if case .stopped = state { connect() } else { link?.refresh() }
+    }
+
+    func readDay() async {
+        guard state == .online, let link, let folder = address.dayFolder else { return }
+        do {
+            let read = try await link.home(folder: folder)
+            // Not when the folder was changed meanwhile
+            if folder == address.dayFolder { (day, dayProblem) = (read, nil) }
+        } catch {
+            dayProblem = (error as? ActError)?.words ?? error.localizedDescription
+        }
     }
 
     func setActive(_ active: Bool) { link?.setActive(active: active) }

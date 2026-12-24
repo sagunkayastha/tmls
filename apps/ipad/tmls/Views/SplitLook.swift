@@ -7,7 +7,7 @@ struct SplitLook: View {
 
     var body: some View {
         @Bindable var window = window
-        NavigationSplitView(columnVisibility: $window.columns) {
+        NavigationSplitView(columnVisibility: $window.columns, preferredCompactColumn: $window.compactColumn) {
             SessionList()
                 .navigationSplitViewColumnWidth(min: 280, ideal: 330, max: 420)
         } detail: {
@@ -15,35 +15,9 @@ struct SplitLook: View {
                 if let session = app.session(window.open) {
                     SessionDetail(session: session).id(session.id)
                 } else {
-                    NothingOpen()
+                    TodayView()
                 }
             }
-        }
-    }
-}
-
-struct NothingOpen: View {
-    @Environment(AppModel.self) private var app
-    @Environment(WindowModel.self) private var window
-
-    var body: some View {
-        if app.hosts.isEmpty {
-            ContentUnavailableView {
-                Label("No hosts yet", systemImage: "server.rack")
-            } description: {
-                Text("Add a computer with tmux that you reach over SSH.")
-            } actions: {
-                Button("Add a host") { window.showsHosts = true }.buttonStyle(.glassProminent)
-            }
-        } else if let next = app.nextQuestion(after: nil) {
-            ContentUnavailableView {
-                Label("\(app.waiting.count) waiting for you", systemImage: "questionmark.circle")
-            } actions: {
-                Button("Open \(next.row.name)") { window.nextQuestion() }.buttonStyle(.glassProminent)
-            }
-        } else {
-            ContentUnavailableView("No session open", systemImage: "terminal",
-                                   description: Text(app.hosts.allSatisfy { $0.state == .online } ? "Nothing waits for you." : "Not all hosts are connected."))
         }
     }
 }
@@ -61,6 +35,13 @@ struct SessionList: View {
         @Bindable var window = window
         let rows = held ?? current
         List(selection: $window.open) {
+            Button { withAnimation(.smooth) { window.showToday() } } label: {
+                Label("Today", systemImage: "sun.max").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(.primary)
+            .listRowBackground(window.open == nil ? RoundedRectangle(cornerRadius: 20).fill(.fill.secondary) : nil)
+            .accessibilityAddTraits(window.open == nil ? .isSelected : [])
+            .accessibilityIdentifier("today")
             ForEach(app.hosts.filter { rows.problems.contains($0.id) }) { host in
                 HostProblemRow(host: host)
             }

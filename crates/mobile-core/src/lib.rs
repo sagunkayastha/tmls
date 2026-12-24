@@ -9,11 +9,13 @@
 mod chat;
 mod connection;
 mod dialog;
+mod home;
 mod link;
 mod session;
 
 pub use chat::{ChatItem, ChatKind};
 pub use dialog::{Asking, Choice, Dialog};
+pub use home::{Home, HomeBlock, HomeItem};
 pub use link::{ActError, Answer, Answered, Chat, HostLink, HostListener, HostState, Look, SessionRow, SessionState};
 pub use session::Session;
 

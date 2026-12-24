@@ -86,6 +86,13 @@ private struct HostEditor: View {
                 field("Port", "22", $port).keyboardType(.numberPad)
                 field("User", "user name", $address.user)
             }
+            Section {
+                field("Day folder", "optional", Binding(get: { address.dayFolder ?? "" }, set: { address.dayFolder = $0 }))
+            } header: {
+                Text("Today")
+            } footer: {
+                Text("A folder on this host with needs.json, night.json and a file with timers. The app only reads them, and shows them beside the list.")
+            }
             if let host {
                 Section {
                     if host.hasKey {
@@ -131,6 +138,8 @@ private struct HostEditor: View {
         clean.name = address.name.trimmingCharacters(in: .whitespaces)
         clean.host = address.host.trimmingCharacters(in: .whitespaces)
         clean.user = address.user.trimmingCharacters(in: .whitespaces)
+        let folder = address.dayFolder?.trimmingCharacters(in: .whitespaces) ?? ""
+        clean.dayFolder = folder.isEmpty ? nil : folder
         guard let number = UInt16(port.trimmingCharacters(in: .whitespaces)), number > 0,
               !clean.host.isEmpty, !clean.user.isEmpty else { return nil }
         clean.port = number
