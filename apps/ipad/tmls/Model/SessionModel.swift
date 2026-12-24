@@ -1,0 +1,273 @@
+import Foundation
+import Observation
+
+struct SessionID: Codable, Hashable {
+    let host: UUID
+    let name: String
+}
+
+/// A message on its way: written while Claude works or asks, or sent and not yet in the chat.
+struct Outgoing: Identifiable, Equatable {
+    enum State: Equatable { case queued, sending, sent, failed(String) }
+    let id = UUID()
+    let text: String
+    var state: State
+}
+
+/// One session: what the list says, the dialog it shows, its chat, its draft. All looks and
+/// windows show this same object.
+@MainActor @Observable
+final class SessionModel: Identifiable {
+    /// How far an answer to the dialog has come
+    enum Answering: Equatable {
+        case no
+        case sending(yes: Bool)
+        case done(yes: Bool)
+        case failed(String)
+    }
+
+    nonisolated let id: SessionID
+    private(set) var row: SessionRow
+    private(set) var asking = Asking.nothing
+    private(set) var answering = Answering.no
+    private(set) var chat: [ChatBlock] = []
+    private(set) var chatLoaded = false
+    private(set) var outgoing: [Outgoing] = []
+    var draft: String { didSet { if draft != oldValue { saveDraft() } } }
+
+    @ObservationIgnored private unowned let host: HostModel
+    @ObservationIgnored private var reader: Chat?
+    @ObservationIgnored private var readerID: String?
+    @ObservationIgnored private var readerLink: HostLink?
+    @ObservationIgnored private var looking = false
+    @ObservationIgnored private var userTexts: Set<String> = []
+
+    init(row: SessionRow, host: HostModel) {
+        id = SessionID(host: host.id, name: row.name)
+        self.row = row
+        self.host = host
+        draft = UserDefaults.standard.dictionary(forKey: "drafts")?["\(host.id)/\(row.name)"] as? String ?? ""
+        if row.state == .waiting { look() }
+    }
+
+    var hostLabel: String { host.label }
+    var hostState: HostState { host.state }
+    var isClaude: Bool { row.agent == "claude" }
+    /// Chat and message box; other sessions have the terminal only
+    var hasChat: Bool { row.chat != nil }
+
+    /// The host object, for a terminal of its own
+    func terminalTarget() -> Target? {
+        host.login().map { Target(login: $0, session: row.name) }
+    }
+
+    private func saveDraft() {
+        var drafts = UserDefaults.standard.dictionary(forKey: "drafts") ?? [:]
+        drafts["\(id.host)/\(id.name)"] = draft.isEmpty ? nil : draft
+        UserDefaults.standard.set(drafts, forKey: "drafts")
+    }
+
+    // MARK: from the list
+
+    func update(_ row: SessionRow) {
+        if row != self.row { self.row = row }
+        if row.state == .waiting {
+            look()
+        } else {
+            if asking != .nothing, !isAnswering { asking = .nothing }
+            sendQueued()
+        }
+    }
+
+    private var isAnswering: Bool {
+        switch answering {
+        case .sending, .done: true
+        case .no, .failed: false
+        }
+    }
+
+    /// Reads the dialog off the screen. For Claude only: for anything else a question is for the
+    /// terminal.
+    private func look() {
+        guard isClaude else { asking = .unclear; return }
+        guard !looking, !isAnswering, let link = host.link else { return }
+        looking = true
+        Task {
+            defer { looking = false }
+            guard let seen = try? await link.look(name: row.name, pane: row.pane), !isAnswering else { return }
+            let now: Asking = row.state == .waiting && seen.asking == .nothing ? .unclear : seen.asking
+            guard now != asking else { return }
+            asking = now
+            if case .failed = answering { answering = .no }
+        }
+    }
+
+    // MARK: answer
+
+    /// `number` is one of the dialog's choices; nil says no.
+    func answer(_ dialog: Dialog, number: UInt32?) {
+        guard !isAnswering, let link = host.link else { return }
+        let yes = number != nil
+        answering = .sending(yes: yes)
+        Task {
+            do {
+                let answer: Answer = if let number { .choice(number: number) } else { .no }
+                switch try await link.answer(name: row.name, pane: row.pane, seen: dialog, answer: answer) {
+                case .done:
+                    answering = .done(yes: yes)
+                    // Long enough to see that it worked
+                    try? await Task.sleep(for: .seconds(1.2))
+                    asking = .nothing
+                    answering = .no
+                case .changed:
+                    answering = .failed("Not sent: the screen shows something else now.")
+                    look()
+                case .unconfirmed:
+                    answering = .failed("Sent, but the question still stands. Look in the terminal.")
+                }
+            } catch {
+                answering = .failed((error as? ActError)?.words ?? error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: messages
+
+    /// Whether a message goes out at once
+    var takesMessages: Bool { row.state != .running && row.state != .waiting && asking == .nothing }
+
+    /// Sends the draft, or queues it while Claude works or asks
+    func submit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        let message = Outgoing(text: text, state: .queued)
+        outgoing.append(message)
+        if takesMessages { send(message.id) }
+    }
+
+    func send(_ message: Outgoing.ID) {
+        guard let at = outgoing.firstIndex(where: { $0.id == message }), outgoing[at].state != .sending else { return }
+        guard let link = host.link else { return fail(message, "No connection.") }
+        outgoing[at].state = .sending
+        let text = outgoing[at].text
+        Task {
+            do {
+                try await link.send(name: row.name, pane: row.pane, text: text)
+                set(message, .sent)
+                await readChat()
+            } catch ActError.Asks {
+                set(message, .queued)
+            } catch {
+                fail(message, (error as? ActError)?.words ?? error.localizedDescription)
+            }
+        }
+    }
+
+    func remove(_ message: Outgoing.ID) {
+        outgoing.removeAll { $0.id == message && $0.state != .sending }
+    }
+
+    /// Back into the message box, to change it
+    func edit(_ message: Outgoing.ID) {
+        guard let found = outgoing.first(where: { $0.id == message }), found.state != .sending else { return }
+        draft = draft.isEmpty ? found.text : found.text + "\n" + draft
+        remove(message)
+    }
+
+    private func set(_ message: Outgoing.ID, _ state: Outgoing.State) {
+        guard let at = outgoing.firstIndex(where: { $0.id == message }) else { return }
+        outgoing[at].state = state
+    }
+
+    private func fail(_ message: Outgoing.ID, _ why: String) { set(message, .failed(why)) }
+
+    /// One queued message for each list that shows Claude free
+    private func sendQueued() {
+        guard takesMessages, !outgoing.contains(where: { $0.state == .sending }),
+              let next = outgoing.first(where: { $0.state == .queued }) else { return }
+        send(next.id)
+    }
+
+    func interrupt() {
+        guard let link = host.link else { return }
+        Task { _ = try? await link.interrupt(name: row.name, pane: row.pane) }
+    }
+
+    // MARK: chat
+
+    /// Reads on while a view shows the chat; ends with the view's task.
+    func followChat() async {
+        while !Task.isCancelled {
+            await readChat()
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+
+    private func readChat() async {
+        guard let id = row.chat, let link = host.link else { return }
+        if readerID != id {
+            // Another conversation in the same session
+            (reader, readerID) = (link.chat(id: id), id)
+            (chat, chatLoaded) = ([], false)
+            readerLink = link
+        } else if readerLink !== link {
+            // The host was connected again by hand
+            (reader, readerLink) = (link.chat(id: id), link)
+        }
+        guard let reader, let items = try? await reader.refresh(), readerID == id else { return }
+        if let items {
+            chat = ChatBlock.blocks(of: items)
+            let texts = Set(items.lazy.filter { $0.kind == .user }.map(\.text))
+            let new = texts.subtracting(userTexts)
+            userTexts = texts
+            outgoing.removeAll { ($0.state == .sent || $0.state == .sending) && new.contains($0.text) }
+        }
+        chatLoaded = true
+    }
+}
+
+extension ActError {
+    /// What to tell the user
+    var words: String {
+        switch self {
+        case .NotConnected: "No connection to the host."
+        case .Dropped: "The connection dropped on the way. Look in the terminal whether it arrived."
+        case let .Failed(detail): "The host said no (\(detail))."
+        case .Asks: "It waits for an answer first."
+        case .NoMessageBox: "Its message box is not on the screen. Use the terminal."
+        case .BadInput: "This cannot be sent."
+        }
+    }
+}
+
+/// A chat as it is shown: tools used one after another are one block
+enum ChatBlock: Identifiable, Equatable {
+    case item(ChatItem)
+    case tools([ChatItem])
+
+    var id: String {
+        switch self {
+        case let .item(item): item.id
+        case let .tools(items): items[0].id
+        }
+    }
+
+    static func blocks(of items: [ChatItem]) -> [ChatBlock] {
+        var blocks: [ChatBlock] = []
+        for item in items {
+            if item.kind != .tool {
+                blocks.append(.item(item))
+            } else if case let .tools(before) = blocks.last {
+                blocks[blocks.count - 1] = .tools(before + [item])
+            } else {
+                blocks.append(.tools([item]))
+            }
+        }
+        return blocks
+    }
+}
+
+extension ChatItem {
+    var changesFile: Bool { ["Edit", "MultiEdit", "Write", "NotebookEdit"].contains(text) }
+}

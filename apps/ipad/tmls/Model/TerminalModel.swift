@@ -11,7 +11,6 @@ final class TerminalModel {
         case attached
         /// Dropped; the next try comes by itself
         case waiting(String)
-        case askHostKey(key: String, fingerprint: String)
         /// Over until the user does something
         case stopped(title: String, detail: String)
     }
@@ -20,22 +19,21 @@ final class TerminalModel {
     let name: String
     @ObservationIgnored let view: TerminalView
 
-    @ObservationIgnored private var target: Target
+    @ObservationIgnored private let target: Target
     @ObservationIgnored private let log: AppLog
-    @ObservationIgnored private let acceptHostKey: (String) -> Void
     @ObservationIgnored private var connection: Session?
     /// Calls from an older connection are ignored
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var wasAttached = false
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var retry: Task<Void, Never>?
+    @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored private var active = true
     @ObservationIgnored private var size: (cols: Int, rows: Int)?
 
-    init(target: Target, log: AppLog, acceptHostKey: @escaping (String) -> Void) {
+    init(target: Target, log: AppLog) {
         self.target = target
         self.log = log
-        self.acceptHostKey = acceptHostKey
         name = target.session
         // A blinking cursor redraws all the time, which costs battery
         var options = TerminalOptions.default
@@ -52,12 +50,18 @@ final class TerminalModel {
         view.terminalDelegate = self
     }
 
-    /// Starts once the view knows its size, so that tmux draws once and at the right size.
+    /// The host hears of a new size when the view has stopped moving: tmux draws once, not for
+    /// every step of an animation. The first size starts the connection.
     private func resized(cols: Int, rows: Int) {
         guard cols > 1, rows > 1 else { return }
-        let first = size == nil
-        size = (cols, rows)
-        if first { connect() } else { connection?.resize(cols: UInt32(cols), rows: UInt32(rows)) }
+        settling?.cancel()
+        settling = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, let self else { return }
+            let first = size == nil
+            size = (cols, rows)
+            if first { connect() } else { connection?.resize(cols: UInt32(cols), rows: UInt32(rows)) }
+        }
     }
 
     func connect() {
@@ -70,15 +74,9 @@ final class TerminalModel {
                                    listener: Events(model: self, generation: generation, view: view))
     }
 
-    func trust(_ key: String) {
-        target.hostKey = key
-        acceptHostKey(key)
-        log.add("host key accepted by the user")
-        connect()
-    }
-
     func end() {
         retry?.cancel()
+        settling?.cancel()
         generation += 1
         connection?.close()
         connection = nil
@@ -88,7 +86,6 @@ final class TerminalModel {
     func sceneChanged(active: Bool) {
         guard active != self.active else { return }
         self.active = active
-        log.add(active ? "app in front" : "app left")
         if active {
             switch state {
             case .attached: connection?.check()
@@ -119,51 +116,16 @@ final class TerminalModel {
         guard generation == self.generation else { return }
         connection = nil
         switch reason {
-        case let .hostKeyUnknown(key, fingerprint):
-            log.add("new host: asking about its key")
-            state = .askHostKey(key: key, fingerprint: fingerprint)
-        case let .hostKeyChanged(fingerprint, accepted):
-            log.add("REFUSED: the host key changed")
-            state = .stopped(title: "Host key changed", detail: """
-                This host shows another key than the one you accepted. Nothing was sent to it. \
-                Someone may be in between, or the host was set up again.
-
-                Accepted: \(accepted)
-                Now: \(fingerprint)
-
-                If you know why it changed, use Forget host key on the first screen.
-                """)
-        case .keyRefused:
-            log.add("the host refused the key")
-            state = .stopped(title: "Key not accepted",
-                             detail: "Add this iPad's public key to ~/.ssh/authorized_keys of that user, then try again.")
-        case let .ended(status):
-            log.add("ended, status \(status.map(String.init) ?? "none")")
-            state = switch status {
-            case 0: .stopped(title: "Detached", detail: "The tmux session was detached or has ended.")
-            case 127: .stopped(title: "No tmux", detail: "The host does not find the tmux command.")
-            default: .stopped(title: "Not attached", detail: "tmux ended with an error. Is the session name right?")
-            }
-        case let .badInput(detail):
-            log.add("not usable: \(detail)")
-            state = .stopped(title: "Check the entries", detail: "Not usable: \(detail).")
-        case let .unreachable(detail):
-            log.add("no connection: \(detail)")
-            if wasAttached {
-                tryAgain(detail)
-            } else {
-                state = .stopped(title: "No connection", detail: """
-                    \(detail)
-
-                    If iPadOS asked to find devices on your local network, allow it and try again. \
-                    The switch is in Settings > Privacy & Security > Local Network.
-                    """)
-            }
-        case let .lost(detail):
-            log.add("lost: \(detail)")
+        case .unreachable where wasAttached, .lost:
+            let detail = reason.words.detail
+            log.add("terminal lost")
             tryAgain(detail)
         case .closed:
             break
+        default:
+            if case let .ended(status) = reason { log.add("ended, status \(status.map(String.init) ?? "none")") }
+            let words = reason.words
+            state = .stopped(title: words.title, detail: words.detail)
         }
     }
 

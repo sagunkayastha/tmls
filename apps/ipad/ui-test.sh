@@ -1,26 +1,42 @@
 #!/bin/bash
-# On a Mac: starts a throwaway sshd and tmux, then runs the UI test in an iPad simulator.
-# Screenshots: $TMLS_FOLDER/shots. Needs tmux; the simulator's Rust library must be built.
+# On a Mac: starts two throwaway hosts (sshd, tmux and made-up sessions), then runs the UI test in
+# an iPad simulator. Screenshots and a recording: $TMLS_FOLDER/shots. Needs tmux and python3; the
+# simulator's Rust library must be built.
 set -euo pipefail
 cd "$(dirname "$0")"
 export TMLS_FOLDER=${TMLS_FOLDER:-/tmp/tmls-ui}
-port=2222
 d=$TMLS_FOLDER
-mkdir -p "$d/shots" "$d/tmux"
-ssh-keygen -q -t ed25519 -N "" -C "" -f "$d/hostkey"
-cat > "$d/sshd_config" <<C
-Port $port
+fake=$PWD/../../crates/mobile-core/tests/fake_claude.py
+mkdir -p "$d/shots"
+
+# host NAME PORT: an sshd whose tmux server and home folder are its own
+host() {
+  local h=$d/$1
+  mkdir -p "$h/tmux" "$h/home"
+  ssh-keygen -q -t ed25519 -N "" -C "" -f "$h/hostkey"
+  cat > "$h/sshd_config" <<C
+Port $2
 ListenAddress 127.0.0.1
-HostKey $d/hostkey
+HostKey $h/hostkey
 PidFile none
 UsePAM no
 StrictModes no
 AuthorizedKeysFile $d/authorized_keys
 PasswordAuthentication no
-SetEnv TMUX_TMPDIR=$d/tmux PATH=$(dirname "$(command -v tmux)"):/usr/bin:/bin
+SetEnv TMUX_TMPDIR=$h/tmux HOME=$h/home PATH=$(dirname "$(command -v tmux)"):/usr/bin:/bin
 C
-/usr/sbin/sshd -D -f "$d/sshd_config" -E "$d/sshd.log" &
-sshd=$!
+  /usr/sbin/sshd -D -f "$h/sshd_config" -E "$d/sshd.log" &
+  pids="${pids:-} $!"
+}
+# on NAME SESSION COMMAND
+on() {
+  env -u TMUX TMUX_TMPDIR="$d/$1/tmux" HOME="$d/$1/home" tmux -u -f /dev/null new-session -d -s "$2" -x 90 -y 30 "$3"
+}
+claude() { on "$1" "$2" "exec python3 '$fake' $2 $3"; }
+
+host desk 2222
+desk=$!
+host laptop 22222
 cat > "$d/demo.sh" <<'C'
 clear
 for c in 1 2 3 4 5 6; do printf '\033[4%sm   \033[0m\033[3%sm colour %s \033[0m' $c $c $c; done
@@ -28,20 +44,24 @@ printf '\n\033[38;2;255;140;0mtrue colour\033[0m \033[1mbold\033[0m \033[3mitali
 printf '╭──────────────────────────╮\n│ wide: 漢字かな 한글 ✓ ● ⏺│\n│ next line, same edge?    │\n╰──────────────────────────╯\n'
 PS1='$ ' exec sh
 C
-export TMUX_TMPDIR=$d/tmux
-tmux -u -f /dev/null new-session -d -s demo -x 80 -y 24 "sh $d/demo.sh"
-tmux set -g status-right ""
+claude desk api-refactor ask
+claude desk search-index work
+on desk demo "sh $d/demo.sh"
+claude laptop greeting edit
+claude laptop notes-cli idle
+claude laptop web-page menu
 # A connection is a monitor process and its child: only killing both drops it
 below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }
 ( while [ ! -e "$d/drop" ]; do sleep 0.2; done
-  kill -KILL $(below $sshd)
+  kill -KILL $(below $desk)
   touch "$d/dropped" ) &
-drop=$!
-trap 'kill $sshd $drop 2>/dev/null || true; tmux kill-server || true' EXIT
+pids="$pids $!"
+trap 'kill $pids 2>/dev/null || true; for h in desk laptop; do TMUX_TMPDIR=$d/$h/tmux tmux kill-server || true; done' EXIT
 
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-export TEST_RUNNER_TMLS_FOLDER=$d TEST_RUNNER_TMLS_PORT=$port TEST_RUNNER_TMLS_USER=$(id -un)
-export TEST_RUNNER_TMLS_FINGERPRINT=$(ssh-keygen -lf "$d/hostkey.pub" | cut -d' ' -f2)
+export TEST_RUNNER_TMLS_FOLDER=$d TEST_RUNNER_TMLS_USER=$(id -un)
+export TEST_RUNNER_TMLS_DESK=$(ssh-keygen -lf "$d/desk/hostkey.pub" | cut -d' ' -f2)
+export TEST_RUNNER_TMLS_LAPTOP=$(ssh-keygen -lf "$d/laptop/hostkey.pub" | cut -d' ' -f2)
 name=${SIMULATOR:-iPad Pro 11-inch (M5)}
 common=(-project tmls.xcodeproj -scheme tmls -configuration Release -derivedDataPath "$d/build"
   -destination "platform=iOS Simulator,name=$name" -onlyUsePackageVersionsFromResolvedFile
@@ -51,8 +71,13 @@ echo "built after $SECONDS s"
 # Not during the build: together they took four times as long
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
-if ! xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
-  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 >"$d/test.log" 2>&1; then
+xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
+video=$!
+failed=0
+xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
+  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 >"$d/test.log" 2>&1 || failed=1
+kill -INT $video && wait $video || true
+if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"
   exit 1
