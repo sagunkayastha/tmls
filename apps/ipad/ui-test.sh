@@ -94,14 +94,25 @@ xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
 xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
 video=$!
-( for look in dark light; do
-    while [ ! -e "$d/$look" ]; do sleep 0.2; done
-    xcrun simctl ui "$name" appearance $look && touch "$d/$look-set"
+# simctl once did nothing for 15 s and more: each try has 10 s, and says in look.log how it went
+( n=1
+  while true; do
+    while [ ! -e "$d/look-$n" ]; do sleep 0.2; done
+    look=$(cat "$d/look-$n")
+    for try in 1 2 3 4 5 6; do
+      xcrun simctl ui "$name" appearance "$look" >>"$d/shots/look.log" 2>&1 &
+      one=$!
+      for _ in $(seq 50); do kill -0 $one 2>/dev/null || break; sleep 0.2; done
+      if kill -0 $one 2>/dev/null; then kill -KILL $one; how=hung; elif wait $one; then how=done; else how=failed; fi
+      echo "$SECONDS s: $n $look, try $try: $how" >>"$d/shots/look.log"
+      if [ $how = done ]; then touch "$d/look-$n-set"; break; fi
+    done
+    n=$((n + 1))
   done ) &
 pids="$pids $!"
 failed=0
 xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
-  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 >"$d/test.log" 2>&1 || failed=1
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1200 >"$d/test.log" 2>&1 || failed=1
 kill -INT $video && wait $video || true
 if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"

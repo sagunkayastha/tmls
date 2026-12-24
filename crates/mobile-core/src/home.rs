@@ -36,6 +36,8 @@ pub struct HomeBlock {
 pub struct HomeItem {
     pub title: String,
     pub detail: Option<String>,
+    /// The day it is due, `YYYY-MM-DD`
+    pub due: Option<String>,
     /// Who asks, or how a job ended
     pub label: Option<String>,
 }
@@ -102,7 +104,8 @@ fn needs(data: &Value) -> Vec<HomeItem> {
         .filter_map(|item| {
             Some(HomeItem {
                 title: words(&item["text"])?,
-                detail: words(&item["due"]).map(|day| format!("Due {day}")),
+                detail: None,
+                due: words(&item["due"]),
                 label: words(&item["from"]),
             })
         })
@@ -112,10 +115,11 @@ fn needs(data: &Value) -> Vec<HomeItem> {
 fn failed(data: &Value) -> Vec<HomeItem> {
     let down = list(&data["services_down"]).filter_map(|service| {
         let title = words(service).or_else(|| words(&service["name"]))?;
-        Some(HomeItem { title, detail: words(&service["detail"]), label: Some("Down".into()) })
+        Some(HomeItem { title, detail: words(&service["detail"]), due: None, label: Some("Down".into()) })
     });
     let timers = list(&data["timers"]).filter(|timer| timer["ok"] == false).filter_map(|timer| {
-        Some(HomeItem { title: words(&timer["name"])?, detail: words(&timer["detail"]), label: Some("Failed".into()) })
+        // Its card says that it failed
+        Some(HomeItem { title: words(&timer["name"])?, detail: words(&timer["detail"]), ..Default::default() })
     });
     down.chain(timers).collect()
 }
@@ -126,6 +130,7 @@ fn results(data: &Value) -> Vec<HomeItem> {
             Some(HomeItem {
                 title: words(&job["name"])?,
                 detail: list(&job["result"]).find_map(words),
+                due: None,
                 label: words(&job["verdict"]).map(|v| v.replace('_', " ")),
             })
         })
@@ -157,7 +162,7 @@ mod tests {
         assert_eq!(home.needs.updated.as_deref(), Some("2026-01-02T03:04:05-07:00"));
         assert_eq!((home.needs.old_after_min, &home.needs.problem), (Some(75), &None));
         assert_eq!(home.needs.items, [HomeItem {
-            title: "Pick a date format".into(), detail: Some("Due 2026-01-03".into()), label: Some("web-shop".into()),
+            title: "Pick a date format".into(), detail: None, due: Some("2026-01-03".into()), label: Some("web-shop".into()),
         }]);
         let titles: Vec<&str> = home.failed.items.iter().map(|i| i.title.as_str()).collect();
         assert_eq!((titles, home.failed.problem.as_deref()), (vec!["mail", "music", "copy"], Some("half of it")));

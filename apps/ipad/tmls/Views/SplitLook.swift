@@ -22,26 +22,27 @@ struct SplitLook: View {
     }
 }
 
+private enum Place: Hashable {
+    case today
+    case session(SessionID)
+}
+
 struct SessionList: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var severalWindows
+    @Environment(\.horizontalSizeClass) private var width
     @State private var hold = ListHold()
     /// The rows as they were when the hold began
     @State private var held: ListRows?
 
     var body: some View {
-        @Bindable var window = window
         let rows = held ?? current
-        List(selection: $window.open) {
-            Button { withAnimation(.smooth) { window.showToday() } } label: {
-                Label("Today", systemImage: "sun.max").frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .foregroundStyle(.primary)
-            .listRowBackground(window.open == nil ? RoundedRectangle(cornerRadius: 20).fill(.fill.secondary) : nil)
-            .accessibilityAddTraits(window.open == nil ? .isSelected : [])
-            .accessibilityIdentifier("today")
+        List(selection: place) {
+            Label("Today", systemImage: "sun.max")
+                .tag(Place.today)
+                .accessibilityIdentifier("today")
             ForEach(app.hosts.filter { rows.problems.contains($0.id) }) { host in
                 HostProblemRow(host: host)
             }
@@ -53,7 +54,7 @@ struct SessionList: View {
                         ForEach(found, id: \.self) { id in
                             if let session = app.session(id) {
                                 SessionRowView(session: session)
-                                    .tag(session.id)
+                                    .tag(Place.session(session.id))
                                     .contextMenu {
                                         if severalWindows {
                                             Button("Open in New Window", systemImage: "macwindow.badge.plus") {
@@ -68,11 +69,12 @@ struct SessionList: View {
                         }
                     } header: {
                         HStack {
-                            Text(state.words)
+                            // Orange letters are too pale to read: the marks in the rows have the colour
+                            Text(state.words).fontWeight(state == .waiting ? .semibold : nil)
                             Spacer()
                             Text(found.count, format: .number).contentTransition(.numericText())
                         }
-                        .foregroundStyle(state == .waiting ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(state == .waiting ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     }
                 }
             }
@@ -87,6 +89,19 @@ struct SessionList: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Hosts", systemImage: "server.rack") { window.showsHosts = true }
+            }
+        }
+    }
+
+    /// In one column nothing is chosen while the list itself is in front
+    private var place: Binding<Place?> {
+        Binding {
+            if let open = window.open { .session(open) } else { width == .compact ? nil : .today }
+        } set: { place in
+            switch place {
+            case let .session(id): window.open = id
+            case .today: window.showToday()
+            case nil: window.open = nil
             }
         }
     }
@@ -115,6 +130,8 @@ private struct ListRows: Equatable {
 
 struct SessionRowView: View {
     let session: SessionModel
+    /// Increased on the coloured background of the chosen row, where grey is too pale
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -124,12 +141,12 @@ struct SessionRowView: View {
                     Text(session.row.name)
                         .fontWeight(session.row.unread || session.row.state == .waiting ? .semibold : .medium)
                     Spacer(minLength: 8)
-                    Text(session.hostLabel).font(.footnote).foregroundStyle(.secondary)
+                    Text(session.hostLabel).font(.footnote).foregroundStyle(quiet)
                 }
                 .lineLimit(1)
                 Text(session.summary)
                     .font(.subheadline)
-                    .foregroundStyle(session.row.state == .waiting ? .primary : .secondary)
+                    .foregroundStyle(session.row.state == .waiting ? AnyShapeStyle(.primary) : quiet)
                     .lineLimit(1)
             }
         }
@@ -137,13 +154,18 @@ struct SessionRowView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("session \(session.row.name)")
     }
+
+    private var quiet: AnyShapeStyle { prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
 }
 
 extension SessionModel {
     /// The second line of a row
     var summary: String {
         if case let .permission(dialog) = asking {
-            return dialog.lines.first { !$0.isEmpty }.map { $0.trimmingCharacters(in: .whitespaces) } ?? dialog.title
+            guard let first = dialog.lines.firstIndex(where: { !$0.isEmpty }) else { return dialog.title }
+            // Not the backslash of a command that goes on, but that it does
+            let line = dialog.lines[first].trimmingCharacters(in: .whitespaces)
+            return line.hasSuffix("\\") ? line.dropLast().trimmingCharacters(in: .whitespaces) + " …" : line
         }
         if row.state == .waiting, let reason = row.reason { return reason.prefix(1).uppercased() + reason.dropFirst() }
         return row.title ?? row.agent?.capitalized ?? "Shell"

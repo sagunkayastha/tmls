@@ -24,11 +24,13 @@ struct SessionDetail: View {
                         // A Label is only its icon in a bar
                         HStack(spacing: 6) {
                             Image(systemName: "questionmark.circle.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, .orange)
                             Text("Next: \(next.row.name)").lineLimit(1)
                         }
                         .padding(.horizontal, 4)
                     }
-                    .tint(.orange)
+                    .tint(.primary)
                     .accessibilityIdentifier("nextQuestion")
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)

@@ -2271,6 +2271,10 @@ public struct HomeItem: Equatable, Hashable {
     public var title: String
     public var detail: String?
     /**
+     * The day it is due, `YYYY-MM-DD`
+     */
+    public var due: String?
+    /**
      * Who asks, or how a job ended
      */
     public var label: String?
@@ -2279,10 +2283,14 @@ public struct HomeItem: Equatable, Hashable {
     // declare one manually.
     public init(title: String, detail: String?, 
         /**
+         * The day it is due, `YYYY-MM-DD`
+         */due: String?, 
+        /**
          * Who asks, or how a job ended
          */label: String?) {
         self.title = title
         self.detail = detail
+        self.due = due
         self.label = label
     }
 
@@ -2304,6 +2312,7 @@ public struct FfiConverterTypeHomeItem: FfiConverterRustBuffer {
             try HomeItem(
                 title: FfiConverterString.read(from: &buf), 
                 detail: FfiConverterOptionString.read(from: &buf), 
+                due: FfiConverterOptionString.read(from: &buf), 
                 label: FfiConverterOptionString.read(from: &buf)
         )
     }
@@ -2311,6 +2320,7 @@ public struct FfiConverterTypeHomeItem: FfiConverterRustBuffer {
     public static func write(_ value: HomeItem, into buf: inout [UInt8]) {
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterOptionString.write(value.detail, into: &buf)
+        FfiConverterOptionString.write(value.due, into: &buf)
         FfiConverterOptionString.write(value.label, into: &buf)
     }
 }

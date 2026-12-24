@@ -8,6 +8,7 @@ final class LookTests: XCTestCase {
     private lazy var folder = URL(filePath: environment["TMLS_FOLDER"] ?? "/tmp/tmls-ui")
     private let app = XCUIApplication()
     private var shots = 0
+    private var looks = 0
 
     private func shot(_ name: String) throws {
         shots += 1
@@ -51,9 +52,10 @@ final class LookTests: XCTestCase {
 
     /// ui-test.sh sees the file and changes the simulator: XCUIDevice's own way changed nothing
     private func appearance(_ name: String) throws {
-        try "x".write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
-        for _ in 0..<150 where read("\(name)-set") == nil { Thread.sleep(forTimeInterval: 0.1) }
-        XCTAssertNotNil(read("\(name)-set"), "the simulator is not \(name)")
+        looks += 1
+        try name.write(to: folder.appending(path: "look-\(looks)"), atomically: true, encoding: .utf8)
+        for _ in 0..<700 where read("look-\(looks)-set") == nil { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertNotNil(read("look-\(looks)-set"), "the simulator is not \(name)")
         Thread.sleep(forTimeInterval: 2)
     }
 
@@ -118,6 +120,15 @@ final class LookTests: XCTestCase {
         XCTAssertFalse(text("Put aside").exists || text("Order seeds").exists, "more than three")
         XCTAssertTrue(text("Old, from").exists, "an old file does not say so")
         try shot("today")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 3)
+        try shot("today-portrait")
+        try appearance("dark")
+        try shot("today-portrait-dark")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 3)
+        try shot("today-dark")
+        try appearance("light")
 
         // A question, its whole command, a message that waits, the answer
         openSession("api-refactor")
