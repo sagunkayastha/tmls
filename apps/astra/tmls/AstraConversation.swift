@@ -37,9 +37,13 @@ private struct Transcript: View {
     let session: SessionModel
     @Environment(WindowModel.self) private var window
     @FocusState private var typing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var reviewMotion
+    @State private var showingPrompts = false
     private struct Review: Identifiable {
         let id = UUID()
         let dialog: Dialog
+        let prompt: String?
     }
     @State private var review: Review?
     @State private var atEnd = true
@@ -69,12 +73,30 @@ private struct Transcript: View {
                 geometry.visibleRect.maxY >= geometry.contentSize.height - 36
             } action: { _, bottom in atEnd = bottom }
             .onChange(of: session.chat.last?.id) { old, new in
-                if atEnd || place.wrappedValue == old { place.wrappedValue = new }
+                // A tall last reply can be visible while the reader is halfway through it.
+                if atEnd && (old != nil || place.wrappedValue == nil) { place.wrappedValue = new }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Your prompts", systemImage: "text.bubble") {
+                        typing = false
+                        showingPrompts = true
+                    }
+                    .accessibilityIdentifier("promptHistory")
+                    .popover(isPresented: $showingPrompts) {
+                        PromptHistory(session: session) { id in
+                            showingPrompts = false
+                            withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
+                                reader.scrollTo(id, anchor: .top)
+                            }
+                        }
+                    }
+                }
             }
             .overlay(alignment: .bottomTrailing) {
                 if !atEnd, let last = session.chat.last {
                     Button("Latest", systemImage: "arrow.down") {
-                        withAnimation(.smooth(duration: 0.24)) { reader.scrollTo(last.id, anchor: .bottom) }
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) { reader.scrollTo(last.id, anchor: .bottom) }
                     }
                     .buttonStyle(.glass).padding(14)
                 }
@@ -104,7 +126,12 @@ private struct Transcript: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(item: $review) { snapshot in
-            AstraReview(session: session, dialog: snapshot.dialog)
+            let sheet = AstraReview(session: session, dialog: snapshot.dialog, prompt: snapshot.prompt)
+            if reduceMotion {
+                sheet
+            } else {
+                sheet.navigationTransition(.zoom(sourceID: "request", in: reviewMotion))
+            }
         }
         .task(id: session.row.chat) { await session.followChat() }
     }
@@ -118,7 +145,11 @@ private struct Transcript: View {
         case .permission(let dialog):
             Button {
                 typing = false
-                review = Review(dialog: dialog)
+                let prompt = session.chat.reversed().lazy.compactMap { block -> String? in
+                    if case .item(let item) = block, item.kind == .user { return item.text }
+                    return nil
+                }.first
+                review = Review(dialog: dialog, prompt: prompt)
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
@@ -134,6 +165,7 @@ private struct Transcript: View {
                 .overlay { RoundedRectangle(cornerRadius: 18).stroke(.orange.opacity(0.6)) }
             }
             .buttonStyle(.plain)
+            .matchedTransitionSource(id: "request", in: reviewMotion)
             .accessibilityIdentifier("showQuestion")
         }
     }
@@ -162,6 +194,45 @@ private struct Transcript: View {
             }
         }
         .padding(14).glassEffect(.regular, in: .rect(cornerRadius: 24))
+    }
+}
+
+/// Construct the index only when requested. A jump never changes the draft.
+private struct PromptHistory: View {
+    let session: SessionModel
+    let jump: (String) -> Void
+
+    private var prompts: [ChatItem] {
+        session.chat.reversed().compactMap { block in
+            guard case .item(let item) = block, item.kind == .user else { return nil }
+            return item
+        }
+    }
+
+    var body: some View {
+        let items = prompts
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Your prompts").font(.title2.bold()).padding(.horizontal, 18).padding(.top, 16)
+            if items.isEmpty {
+                ContentUnavailableView("No prompts yet", systemImage: "text.bubble")
+            } else {
+                List(items, id: \.id) { item in
+                    Button { jump(item.id) } label: {
+                        HStack {
+                            Text(item.text).lineLimit(3).multilineTextAlignment(.leading)
+                            Spacer()
+                            Image(systemName: "arrow.up.left").foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("promptEntry")
+                }
+                .listStyle(.plain)
+            }
+        }
+        .frame(idealWidth: 350, idealHeight: 360)
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -205,11 +276,13 @@ private struct TranscriptEntry: View {
         case .item(let item):
             if item.kind == .user {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("You").font(.caption.bold()).foregroundStyle(Color.indigo)
+                    Label("You", systemImage: "arrow.up.right").font(.caption.bold()).foregroundStyle(Color.indigo)
                     Text(item.text).textSelection(.enabled)
                 }
-                .padding(.leading, 16)
-                .overlay(alignment: .leading) { Capsule().fill(Color.indigo).frame(width: 3) }
+                .padding(16)
+                .background(Color.indigo.opacity(0.09), in: .rect(cornerRadius: 20))
+                .padding(.leading, 36)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             } else if item.kind == .note {
                 Label(item.text, systemImage: item.failed ? "exclamationmark.triangle" : "info.circle")
                     .font(.callout).foregroundStyle(.secondary)

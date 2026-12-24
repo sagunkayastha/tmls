@@ -7,6 +7,7 @@ struct SessionDeck: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hold = ListHold()
     @State private var frozen: [SessionID]?
     @State private var selected: SessionID?
@@ -84,24 +85,38 @@ struct SessionDeck: View {
 
     private func request(_ session: SessionModel) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Waiting longest", systemImage: "hourglass")
-                .font(.headline).foregroundStyle(.secondary)
-            Text(session.row.name).font(.largeTitle.bold())
-            Text(session.hostLabel).foregroundStyle(.secondary)
-            Text(session.summary).font(.title3).lineLimit(focus ? 6 : 2, reservesSpace: true)
+            VStack(alignment: .leading, spacing: 12) {
+                Label("\(session.row.name) · \(session.hostLabel)", systemImage: session.railIcon)
+                    .font(.headline).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("focusDestination")
+                Text(session.requestTitle)
+                    .font(.system(focus ? .largeTitle : .title2, design: .rounded, weight: .bold))
+                if let detail = session.requestDetail {
+                    Text(detail).font(.body.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(focus ? 5 : 2, reservesSpace: true)
+                }
+            }
+            .id(session.id)
+            .transition(.opacity)
             Button("Review question", systemImage: "arrow.right.circle") { review(session) }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier("reviewQuestion")
             if focus, let next = app.nextQuestion(after: session.id) {
-                Button("Skip to next question", systemImage: "forward.end") { selected = next.id }
-                    .buttonStyle(.glass)
-                    .accessibilityIdentifier("skipQuestion")
+                Button("Skip to next question", systemImage: "forward.end") {
+                    // A deliberate skip overrides the pointer hold, even on a trackpad.
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                        selected = next.id
+                        if frozen != nil { pinned = next.id }
+                    }
+                }
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("skipQuestion")
             }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(0.12), in: .rect(cornerRadius: 28))
+        .background(Color.indigo.opacity(0.09), in: .rect(cornerRadius: 28))
     }
 
     private func tile(_ session: SessionModel) -> some View {

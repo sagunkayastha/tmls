@@ -4,7 +4,12 @@ import SwiftUI
 struct AstraReview: View {
     let session: SessionModel
     let dialog: Dialog
+    let prompt: String?
     @Environment(\.dismiss) private var dismiss
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var widthClass
+    private var verticalAnswers: Bool { typeSize.isAccessibilitySize || widthClass == .compact }
 
     private var command: String {
         let margin = dialog.lines.filter { !$0.isEmpty }.map { $0.prefix(while: { $0 == " " }).count }.min() ?? 0
@@ -18,7 +23,21 @@ struct AstraReview: View {
                     Label("\(session.row.name) · \(session.hostLabel)", systemImage: "arrow.turn.up.right")
                         .font(.headline).foregroundStyle(.secondary)
                     Text(dialog.question).font(.title.bold())
-                    Text(dialog.title).font(.headline)
+                    if let prompt {
+                        DisclosureGroup("Your last prompt") {
+                            Text(prompt).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 10)
+                        }
+                        .tint(.indigo)
+                    }
+                    Divider()
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(dialog.title, systemImage: "doc.text.magnifyingglass").font(.headline)
+                        Spacer()
+                        Text(dialog.lines.count == 1 ? "1 line" : "\(dialog.lines.count) lines")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
                     Text(command)
                         .font(.body.monospaced()).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -28,6 +47,8 @@ struct AstraReview: View {
                         .accessibilityIdentifier("dialogText")
                     // Answers scroll with the text, so a long command comes first.
                     controls
+                    Text("The session is checked again before your answer is sent.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(24)
                 .frame(maxWidth: 680, alignment: .leading)
@@ -65,9 +86,10 @@ struct AstraReview: View {
                         dialog.choices.count < 2 || dialog.choices.first?.number != 1 {
                 Text("Open the terminal to check this request.")
             } else {
-                HStack(spacing: 18) {
+                let layout = verticalAnswers ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 18))
+                layout {
                     Button("Reject") { session.answer(dialog, number: nil) }.buttonStyle(.bordered)
-                    Spacer()
+                    if !verticalAnswers { Spacer() }
                     if dialog.choices.count > 2 {
                         Menu("Other answers") {
                             ForEach(dialog.choices.dropFirst().dropLast(), id: \.number) { choice in

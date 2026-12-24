@@ -6,13 +6,19 @@ struct AstraRail: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var multi
     @State private var search = ""
-    @State private var onlyWaiting = false
+    private enum Filter: String, CaseIterable {
+        case all = "All"
+        case waiting = "Waiting"
+        case drafts = "Drafts"
+    }
+    @State private var filter = Filter.all
     @State private var hold = ListHold()
     @State private var snapshot: [SessionID]?
 
     private var visible: [SessionID] {
         app.sessions.filter { session in
-            (!onlyWaiting || session.row.state == .waiting) &&
+            (filter != .waiting || session.row.state == .waiting) &&
+            (filter != .drafts || !session.draft.isEmpty) &&
             (search.isEmpty || session.row.name.localizedCaseInsensitiveContains(search)
              || session.hostLabel.localizedCaseInsensitiveContains(search))
         }.map(\.id).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -25,12 +31,13 @@ struct AstraRail: View {
                 Label("Inbox", systemImage: "tray.full")
                     .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
             }
+            .badge(app.waiting.count)
             .accessibilityIdentifier("today")
-            Picker("Show sessions", selection: $onlyWaiting) {
-                Text("All").tag(false)
-                Text("Waiting · \(app.waiting.count)").tag(true)
+            Picker("Show sessions", selection: $filter) {
+                ForEach(Filter.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
             }
             .pickerStyle(.segmented)
+            .accessibilityIdentifier("sessionFilter")
             ForEach(app.hosts) { host in
                 Section(host.label) {
                     if host.problem != nil { HostProblemRow(host: host) }
@@ -44,7 +51,7 @@ struct AstraRail: View {
                 }
             }
             if ids.isEmpty && !app.hosts.isEmpty {
-                Text(onlyWaiting ? "No matching requests" : "No matching sessions")
+                Text(filter == .drafts ? "No saved drafts" : "No matching sessions")
                     .foregroundStyle(.secondary)
             }
         }
@@ -58,23 +65,33 @@ struct AstraRail: View {
         .onHover { hold.hover($0) }
         .onChange(of: hold.holds) { _, active in snapshot = active ? visible : nil }
         .onChange(of: search) { _, _ in snapshot = nil }
-        .onChange(of: onlyWaiting) { _, _ in snapshot = nil }
+        .onChange(of: filter) { _, _ in snapshot = nil }
         .refreshable { app.refresh() }
     }
 
     private func row(_ session: SessionModel) -> some View {
         Button {
+            if filter != .all && session.hasChat { window.show(.chat, of: session) }
             window.open = session.id
             window.compactColumn = .detail
         } label: {
             HStack(spacing: 12) {
-                Capsule().fill(session.row.state == .waiting ? Color.orange : Color.secondary.opacity(0.25))
-                    .frame(width: 4, height: 34)
+                Image(systemName: session.railIcon)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(session.row.state == .waiting ? Color.orange : Color.secondary)
+                    .frame(width: 32, height: 32)
+                    .background(session.row.state == .waiting ? Color.orange.opacity(0.13) : Color.secondary.opacity(0.08),
+                                in: .circle)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.row.name).font(.headline).lineLimit(1)
-                    Text(session.row.state.words).font(.caption).foregroundStyle(.secondary)
+                    Text(filter == .drafts ? session.draft : session.railCaption)
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                if !session.draft.isEmpty {
+                    Image(systemName: "pencil").font(.caption).foregroundStyle(Color.indigo)
+                        .accessibilityLabel("Saved draft")
+                }
                 if session.row.unread { Circle().fill(.blue).frame(width: 7, height: 7) }
             }
             .frame(minHeight: 48)
@@ -108,7 +125,7 @@ struct AstraHome: View {
     var body: some View {
         let ids = held ?? queue
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
                 if app.hosts.isEmpty {
                     ContentUnavailableView {
                         Label("Connect a computer", systemImage: "laptopcomputer")
@@ -118,9 +135,17 @@ struct AstraHome: View {
                         Button("Add a host") { window.showsHosts = true }.buttonStyle(.glassProminent)
                     }
                 } else {
-                    Text(ids.isEmpty ? (app.hosts.allSatisfy { $0.state == .online } ? "All caught up" : "Checking sessions")
-                         : "\(ids.count) waiting for you")
-                        .font(.largeTitle.bold())
+                    if ids.isEmpty {
+                        Label(app.hosts.allSatisfy { $0.state == .online } ? "All caught up" : "Checking sessions",
+                              systemImage: app.hosts.allSatisfy { $0.state == .online } ? "checkmark.circle" : "antenna.radiowaves.left.and.right")
+                            .font(.title.bold())
+                    } else {
+                        HStack {
+                            Text("\(ids.count) waiting for you").font(.title2.bold())
+                            Spacer()
+                            Text("Oldest first").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
                     ForEach(app.hosts.filter { $0.problem != nil }) { host in HostProblemRow(host: host) }
                     ForEach(Array(ids.prefix(expanded ? ids.count : 3)), id: \.self) { id in
                         if let session = app.session(id), session.row.state == .waiting {
@@ -167,29 +192,65 @@ struct AstraHome: View {
             if session.hasChat { window.show(.chat, of: session) }
             window.open = session.id
         } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Text(session.hostLabel).font(.subheadline.weight(.medium))
-                    Spacer()
-                    if let seconds = session.row.quiet {
-                        Text(Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 1)))
-                            .monospacedDigit()
+            if first {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Label(session.row.name, systemImage: session.railIcon)
+                            .font(.headline)
+                        Text(session.hostLabel).foregroundStyle(.secondary)
+                        Spacer()
+                        WaitTime(session: session)
                     }
-                }.foregroundStyle(.secondary)
-                Text(session.row.name).font(first ? .title.bold() : .headline)
-                Text(session.summary).lineLimit(2)
-                if first {
-                    Label("Open oldest request", systemImage: "arrow.right.circle.fill")
-                        .font(.headline).foregroundStyle(Color.indigo).padding(.top, 6)
+                    Text(session.requestTitle)
+                        .font(.system(.title, design: .rounded, weight: .bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail = session.requestDetail {
+                        Text(detail).font(.callout.monospaced()).lineLimit(2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Label("Open session", systemImage: "arrow.up.right")
+                        .font(.headline).foregroundStyle(.white)
+                        .padding(.horizontal, 18).padding(.vertical, 11)
+                        .background(Color.indigo.gradient, in: .capsule)
                 }
+                .padding(22)
+                .background(LinearGradient(colors: [Color.indigo.opacity(0.14), Color.indigo.opacity(0.04)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: .rect(cornerRadius: 26))
+                .overlay { RoundedRectangle(cornerRadius: 26).stroke(Color.indigo.opacity(0.2)) }
+            } else {
+                HStack(spacing: 14) {
+                    Image(systemName: session.railIcon).foregroundStyle(.orange).frame(width: 26)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(session.requestTitle).font(.headline).lineLimit(2)
+                        Text("\(session.row.name) · \(session.hostLabel)").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    WaitTime(session: session)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 10).frame(minHeight: 55).contentShape(.rect)
             }
-            .multilineTextAlignment(.leading)
-            .padding(first ? 22 : 4)
-            .background(first ? Color.orange.opacity(0.14) : Color.clear, in: .rect(cornerRadius: 26))
-            .contentShape(.rect)
         }
+        .multilineTextAlignment(.leading)
         .buttonStyle(.plain)
         .accessibilityIdentifier(first ? "openWaiting" : "request \(session.row.name)")
+    }
+}
+
+private struct WaitTime: View {
+    let session: SessionModel
+    var body: some View {
+        if let seconds = session.row.quiet {
+            Group {
+                if seconds < 60 { Text("Just now") }
+                else {
+                    Text(Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes],
+                                                                     width: .abbreviated, maximumUnitCount: 1)))
+                }
+            }
+            .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -246,6 +307,37 @@ private struct BriefSection: View {
 }
 
 extension SessionModel {
+    var railIcon: String {
+        switch row.state {
+        case .waiting:
+            if case .permission = asking { return "hand.raised" }
+            return "questionmark.bubble"
+        case .running: return "play.fill"
+        case .done: return "checkmark"
+        case .idle: return "moon"
+        case .error: return "exclamationmark.triangle"
+        }
+    }
+
+    var railCaption: String {
+        if hostState != .online { return "Disconnected" }
+        if case .permission(let dialog) = asking { return dialog.title }
+        return row.state.words
+    }
+
+    var requestTitle: String {
+        if case .permission(let dialog) = asking { return dialog.question }
+        if asking == .unclear { return "Choose an answer in the terminal" }
+        return row.title ?? row.reason ?? "Check the session"
+    }
+
+    var requestDetail: String? {
+        if case .permission(let dialog) = asking {
+            return dialog.lines.first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? dialog.title
+        }
+        return row.title
+    }
+
     var summary: String {
         if case .permission(let dialog) = asking { return dialog.question }
         return row.reason ?? row.title ?? row.state.words
