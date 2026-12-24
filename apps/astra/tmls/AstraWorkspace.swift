@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum Look: String, CaseIterable {
+private enum AstraLayout: String, CaseIterable {
     case split = "Split"
     case board = "Board"
     case focus = "Focus"
@@ -19,9 +19,10 @@ struct AstraWorkspace: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @SceneStorage("astra.layout") private var layout = Look.split.rawValue
+    @State private var focusSelection: SessionID?
+    @SceneStorage("astra.layout") private var layout = AstraLayout.split.rawValue
 
-    private var look: Look { Look(rawValue: layout) ?? .split }
+    private var look: AstraLayout { AstraLayout(rawValue: layout) ?? .split }
 
     var body: some View {
         @Bindable var window = window
@@ -41,7 +42,10 @@ struct AstraWorkspace: View {
             }
         }
         .onChange(of: window.open) { _, id in
-            if id != nil { window.compactColumn = .detail }
+            if let id {
+                window.compactColumn = .detail
+                if look == .focus { focusSelection = id }
+            }
         }
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
     }
@@ -54,15 +58,16 @@ struct AstraWorkspace: View {
                 } else if look == .split || app.hosts.isEmpty {
                     AstraHome()
                 } else {
-                    SessionDeck(focus: look == .focus)
+                    SessionDeck(focus: look == .focus, selected: $focusSelection)
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: window.open)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
-                        ForEach(Look.allCases, id: \.rawValue) { option in
+                        ForEach(AstraLayout.allCases, id: \.rawValue) { option in
                             Button {
+                                if option == .focus { focusSelection = window.open }
                                 layout = option.rawValue
                                 window.columns = .automatic
                                 window.compactColumn = .detail

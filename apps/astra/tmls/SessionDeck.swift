@@ -10,7 +10,7 @@ struct SessionDeck: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hold = ListHold()
     @State private var frozen: [SessionID]?
-    @State private var selected: SessionID?
+    @Binding var selected: SessionID?
     @State private var pinned: SessionID?
 
     private var tiles: [SessionID] {
@@ -35,6 +35,9 @@ struct SessionDeck: View {
             VStack(alignment: .leading, spacing: 20) {
                 if let session = app.session(lead), session.row.state == .waiting {
                     request(session)
+                } else if frozen != nil && lead != nil {
+                    Label("This request has ended", systemImage: "checkmark.circle")
+                        .font(.title2.bold())
                 } else {
                     Label(app.hosts.allSatisfy { $0.state == .online }
                           ? "Nothing waiting" : "Waiting for a connection",
@@ -69,7 +72,6 @@ struct SessionDeck: View {
         .onChange(of: current, initial: true) { _, id in
             if focus { selected = id }
         }
-        .onChange(of: focus) { _, enabled in selected = enabled ? oldest : nil }
         .gesture(TouchWatch { hold.touch($0) })
         .onHover { hold.hover($0) }
         .onChange(of: hold.holds) { _, active in

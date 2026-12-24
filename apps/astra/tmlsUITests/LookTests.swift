@@ -166,10 +166,12 @@ final class LookTests: XCTestCase {
                     let switched = XCTNSPredicateExpectation(predicate: changed, object: destination)
                     XCTAssertEqual(XCTWaiter.wait(for: [switched], timeout: 4), .completed)
                     XCTAssertFalse(app.buttons["Approve"].exists)
+                    let selectedName = destination.label
                     any("reviewQuestion").tap()
                     appears(any("astraHome"), "focused detail")
                     any("astraHome").tap()
                     appears(any("reviewQuestion"), "back to focus")
+                    XCTAssertEqual(any("focusDestination").label, selectedName, "Focus lost the selected question")
                 }
             }
         }

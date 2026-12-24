@@ -40,12 +40,7 @@ private struct Transcript: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var reviewMotion
     @State private var showingPrompts = false
-    private struct Review: Identifiable {
-        let id = UUID()
-        let dialog: Dialog
-        let prompt: String?
-    }
-    @State private var review: Review?
+    @State private var review: ReviewSnapshot?
     @State private var atEnd = true
 
     private var place: Binding<String?> {
@@ -126,7 +121,7 @@ private struct Transcript: View {
             .frame(maxWidth: .infinity)
         }
         .sheet(item: $review) { snapshot in
-            let sheet = AstraReview(session: session, dialog: snapshot.dialog, prompt: snapshot.prompt)
+            let sheet = AstraReview(session: session, snapshot: snapshot)
             if reduceMotion {
                 sheet
             } else {
@@ -149,7 +144,8 @@ private struct Transcript: View {
                     if case .item(let item) = block, item.kind == .user { return item.text }
                     return nil
                 }.first
-                review = Review(dialog: dialog, prompt: prompt)
+                review = ReviewSnapshot(dialog: dialog, pane: session.row.pane,
+                                        chat: session.row.chat, prompt: prompt)
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
@@ -170,26 +166,38 @@ private struct Transcript: View {
         }
     }
 
+    private func sendDraft() {
+        guard session.hostState == .online, !session.draft.allSatisfy(\.isWhitespace) else { return }
+        session.submit()
+    }
+
     private var composer: some View {
         @Bindable var session = session
         return VStack(alignment: .leading, spacing: 6) {
-            Text("To \(session.row.name) · \(session.hostLabel)").font(.caption.bold()).foregroundStyle(.secondary)
+            if session.hostState == .online {
+                Text("To \(session.row.name) · \(session.hostLabel)").font(.caption.bold()).foregroundStyle(.secondary)
+            } else {
+                Label(session.draft.isEmpty ? "Offline · Write a draft for \(session.row.name)" :
+                      "Offline · Draft saved for \(session.row.name) on \(session.hostLabel)", systemImage: "wifi.slash")
+                    .font(.caption.bold()).foregroundStyle(.secondary)
+            }
             HStack(alignment: .bottom) {
-                TextField(session.takesMessages ? "Write a message" : "Queue a follow-up",
+                TextField(session.hostState != .online ? "Save a draft" :
+                          (session.takesMessages ? "Write a message" : "Queue a follow-up"),
                           text: $session.draft, axis: .vertical)
                     .lineLimit(1...5).focused($typing).padding(.vertical, 8)
                     .accessibilityIdentifier("message")
                     .onKeyPress(.return, phases: .down) { key in
                         guard !key.modifiers.contains(.shift) else { return .ignored }
-                        session.submit()
+                        sendDraft()
                         return .handled
                     }
-                if session.draft.isEmpty && session.row.state == .running {
+                if session.hostState == .online && session.draft.isEmpty && session.row.state == .running {
                     Button("Stop", systemImage: "stop.fill") { session.interrupt() }.buttonStyle(.bordered)
                 } else {
-                    Button("Send", systemImage: "arrow.up") { session.submit() }
+                    Button("Send", systemImage: "arrow.up") { sendDraft() }
                         .buttonStyle(.glassProminent).labelStyle(.iconOnly)
-                        .disabled(session.draft.allSatisfy(\.isWhitespace))
+                        .disabled(session.hostState != .online || session.draft.allSatisfy(\.isWhitespace))
                 }
             }
         }
