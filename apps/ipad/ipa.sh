@@ -16,7 +16,7 @@ app=$out/Payload/tmls.app
 value() { /usr/libexec/PlistBuddy -c "Print $1" "$app/Info.plist"; }
 echo "bundle $(value CFBundleIdentifier), minimum $(value MinimumOSVersion), SDK $(value DTSDKName), devices $(value UIDeviceFamily | tr -d '\n')"
 [ "$(value CFBundleIdentifier)" = dev.tmls.ipad ]
-[ "$(value MinimumOSVersion)" = 17.0 ]
+[ "$(value MinimumOSVersion)" = 26.0 ]
 [ "$(lipo -archs "$app/tmls")" = arm64 ] && echo "arm64 only"
 vtool -show-build "$app/tmls" | grep -E "platform|minos|sdk"
 if [ -e "$app/PlugIns" ] || [ -e "$app/embedded.mobileprovision" ]; then echo "extension or profile inside"; exit 1; fi

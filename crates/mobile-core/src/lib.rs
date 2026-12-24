@@ -1,32 +1,47 @@
-//! SSH connection and terminal stream for the iPad app: one [`Session`] is one connection that
-//! attaches to one tmux session. The app gives it a [`Listener`] and makes a new `Session` to
-//! reattach; tmux keeps the state on the host.
+//! The iPad app without its screens. A [`HostLink`] is the connection to one host: it lists the
+//! tmux sessions, reads permission dialogs, answers them, sends messages and reads chats. A
+//! [`Session`] is a terminal attached to one tmux session, on a connection of its own, so that a
+//! busy terminal never holds up the list. The app makes a new `Session` to reattach; tmux keeps
+//! the state on the host.
 //!
 //! Log lines name steps and errors only, never the host, user, session or any key.
 
+mod chat;
+mod connection;
+mod dialog;
+mod link;
 mod session;
 
+pub use chat::{ChatItem, ChatKind};
+pub use dialog::{Asking, Choice, Dialog};
+pub use link::{ActError, Answer, Answered, Chat, HostLink, HostListener, HostState, Look, SessionRow, SessionState};
 pub use session::Session;
 
 use russh::keys::{Algorithm, HashAlg, PrivateKey, ssh_key::LineEnding};
 
 uniffi::setup_scaffolding!();
 
-/// Where to attach. No `Debug`: it holds the private key.
+/// How to reach a host. No `Debug`: it holds the private key.
 #[derive(Clone, uniffi::Record)]
-pub struct Target {
+pub struct Login {
     pub host: String,
     pub port: u16,
     pub user: String,
-    /// tmux session name, matched exactly
-    pub session: String,
     /// OpenSSH private key text
     pub private_key: String,
     /// The host key the user accepted (OpenSSH public key text); `None` on the first connection
     pub host_key: Option<String>,
 }
 
-/// Why a [`Session`] is over. Each session reports exactly one.
+/// Where to attach
+#[derive(Clone, uniffi::Record)]
+pub struct Target {
+    pub login: Login,
+    /// tmux session name, matched exactly
+    pub session: String,
+}
+
+/// Why a [`Session`] is over (each reports exactly one), or why a host cannot be listed.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum CloseReason {
     /// No host key accepted yet: show the fingerprint, ask, then connect again with `key`

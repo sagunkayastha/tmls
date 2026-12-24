@@ -1868,8 +1868,10 @@ dependencies = [
 name = "mobile-core"
 version = "0.1.0"
 dependencies = [
+ "client-core",
  "rand",
  "russh",
+ "serde_json",
  "tokio",
  "uniffi",
 ]

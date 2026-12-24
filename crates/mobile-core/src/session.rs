@@ -1,26 +1,13 @@
-use std::borrow::Cow;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use russh::client::{self, AuthResult, Handle};
-use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate};
+use russh::client;
 use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf};
-use tokio::runtime::Runtime;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::timeout;
 
-use crate::{CloseReason, Listener, Target, fingerprint};
-
-const CONNECT_LIMIT: Duration = Duration::from_secs(12);
-const CHECK_LIMIT: Duration = Duration::from_secs(3);
-
-static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
-    tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .expect("start the network threads")
-});
+use crate::connection::{CHECK_LIMIT, CONNECT_LIMIT, Connection, RUNTIME, quote, sign_in};
+use crate::{CloseReason, Listener, Target};
 
 enum Command {
     Write(Vec<u8>),
@@ -73,39 +60,6 @@ impl Session {
     }
 }
 
-/// Decides on the host key before anything about the user is sent.
-struct HostKeyCheck {
-    accepted: Option<PublicKey>,
-    /// Why the key was turned down
-    refusal: Arc<Mutex<Option<CloseReason>>>,
-}
-
-impl client::Handler for HostKeyCheck {
-    type Error = russh::Error;
-
-    async fn check_server_key(&mut self, shown: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
-        let shown = shown.public_key();
-        let refusal = match &self.accepted {
-            Some(accepted) if accepted.key_data() == shown.key_data() => return Ok(true),
-            Some(accepted) => CloseReason::HostKeyChanged {
-                fingerprint: fingerprint(&shown),
-                accepted: fingerprint(accepted),
-            },
-            None => CloseReason::HostKeyUnknown {
-                key: shown.to_openssh().map_err(russh::keys::Error::from)?,
-                fingerprint: fingerprint(&shown),
-            },
-        };
-        *self.refusal.lock().unwrap() = Some(refusal);
-        Ok(false)
-    }
-}
-
-/// `text` as one word for the host's shell
-fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
-}
-
 /// Same command as the desktop's attach; `-u` because ssh without a login often has no UTF-8 locale
 fn attach_command(session: &str) -> Result<String, CloseReason> {
     // tmux itself never keeps ':' or '.' in a name; in a target they would mean a window or pane
@@ -143,46 +97,12 @@ async fn run(
     }
 }
 
-type Opened = (Handle<HostKeyCheck>, ChannelReadHalf, ChannelWriteHalf<client::Msg>);
+type Opened = (Connection, ChannelReadHalf, ChannelWriteHalf<client::Msg>);
 
 async fn open(target: Target, (cols, rows): (u32, u32), listener: &Arc<dyn Listener>) -> Result<Opened, CloseReason> {
-    let bad = |detail: &str| CloseReason::BadInput { detail: detail.into() };
     let unreachable = |e: russh::Error| CloseReason::Unreachable { detail: e.to_string() };
     let command = attach_command(&target.session)?;
-    if target.host.is_empty() || target.user.is_empty() {
-        return Err(bad("host or user is empty"));
-    }
-    let key = PrivateKey::from_openssh(&target.private_key).map_err(|_| bad("this iPad's key"))?;
-    let accepted = match &target.host_key {
-        Some(text) => Some(PublicKey::from_openssh(text).map_err(|_| bad("accepted host key"))?),
-        None => None,
-    };
-
-    let mut config = client::Config::default();
-    config.nodelay = true;
-    config.keepalive_interval = Some(Duration::from_secs(15));
-    if let Some(accepted) = &accepted {
-        // Ask for the accepted kind of key first: a host with several kinds is not a changed host
-        let kind = accepted.algorithm();
-        let mut kinds = config.preferred.key.to_vec();
-        kinds.sort_by_key(|k| *k != kind);
-        config.preferred.key = Cow::Owned(kinds);
-    }
-    let refusal = Arc::new(Mutex::new(None));
-    let check = HostKeyCheck { accepted, refusal: refusal.clone() };
-    listener.log("connecting".into());
-    let mut handle = match client::connect(Arc::new(config), (target.host.as_str(), target.port), check).await {
-        Ok(handle) => handle,
-        Err(e) => return Err(refusal.lock().unwrap().take().unwrap_or_else(|| unreachable(e))),
-    };
-
-    listener.log("host key accepted, signing in".into());
-    let key = PrivateKeyWithHashAlg::new(Arc::new(key), None);
-    match handle.authenticate_publickey(target.user, key).await {
-        Ok(AuthResult::Success) => {}
-        Ok(AuthResult::Failure { .. }) => return Err(CloseReason::KeyRefused),
-        Err(e) => return Err(unreachable(e)),
-    }
+    let handle = sign_in(target.login, &|line| listener.log(line.into())).await?;
 
     listener.log("signed in, opening the terminal".into());
     let channel = handle.channel_open_session().await.map_err(unreachable)?;
@@ -218,7 +138,7 @@ async fn read(output: &mut ChannelReadHalf, listener: &Arc<dyn Listener>) -> Clo
 }
 
 async fn send(
-    handle: &Handle<HostKeyCheck>,
+    handle: &Connection,
     input: &ChannelWriteHalf<client::Msg>,
     resized: Option<(u32, u32)>,
     mut commands: mpsc::UnboundedReceiver<Command>,

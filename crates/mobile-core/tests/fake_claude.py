@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""A made-up Claude for the tests: `fake_claude.py NAME ask|edit|menu|idle|work`.
+
+It draws the parts of Claude Code's screen that tmls reads, keeps a status file and a
+conversation under $HOME/.claude, answers its dialog and takes messages. Everything it says is
+invented. Only the Python standard library.
+"""
+import json
+import os
+import re
+import select
+import subprocess
+import sys
+import termios
+import time
+import tty
+import uuid
+
+name, start = sys.argv[1:3]
+HOME = os.path.join(os.environ["HOME"], ".claude")
+ID = str(uuid.uuid5(uuid.NAMESPACE_URL, name))
+RECORD = os.path.join(HOME, "projects", "made-up", ID + ".jsonl")
+STATUS = os.path.join(HOME, "sessions", f"{os.getpid()}.json")
+TOPICS = {
+    "ask": ("Split the orders table", "Make payments a table of their own.",
+            "I will move the payment columns first, then change the two queries that read them.",
+            "All **12 tests** pass. The next step changes the staging database, so I need your yes."),
+    "edit": ("Fix the greeting", "The greeting has a typo.",
+             "I found it in `greeting.txt`.", "One word changes:"),
+    "menu": ("Choose a colour", "Give the page an accent colour.", "Two fit well.", "Which one do you like?"),
+    "idle": ("Export command", "Add an export command.",
+             "## Export\n\nIt writes three formats:\n\n- `csv`\n- `json`\n- plain text\n\n```sh\nnotes export --format csv\n```",
+             "Done. The help text names all three."),
+    "work": ("Search index", "Build the search index.", "Reading the pages first.", "The index is at 62%."),
+}
+COMMAND = "make migrate ENV=staging \\\n  && make check ENV=staging"
+
+
+def write(entry):
+    entry.setdefault("uuid", str(uuid.uuid4()))
+    entry["sessionId"] = ID
+    with open(RECORD, "a") as f:
+        f.write(json.dumps(entry, separators=(",", ":")) + "\n")
+
+
+def said(text):
+    write({"type": "assistant", "message": {"role": "assistant", "model": "claude-opus-5-6",
+           "content": [{"type": "text", "text": text}],
+           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 230000}}})
+
+
+def typed(text):
+    write({"type": "user", "message": {"role": "user", "content": text}})
+
+
+def used(tool, given, result):
+    use = str(uuid.uuid4())
+    write({"type": "assistant", "message": {"role": "assistant", "model": "claude-opus-5-6",
+           "content": [{"type": "tool_use", "id": use, "name": tool, "input": given}],
+           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 230000}}})
+    write({"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": use, "content": result}]}})
+
+
+def status(now, waits=None):
+    pane = subprocess.run(["tmux", "display-message", "-p", "-t", os.environ["TMUX_PANE"],
+                           "#{session_name}:#{window_id}.#{pane_id}"], capture_output=True, text=True).stdout.strip()
+    data = {"pid": os.getpid(), "sessionId": ID, "kind": "interactive", "name": TOPICS[start][0], "status": now,
+            "statusUpdatedAt": int(time.time() * 1000), "tmux": pane}
+    if waits:
+        data["waitingFor"] = waits
+    with open(STATUS + ".new", "w") as f:
+        f.write(json.dumps(data, separators=(",", ":")))
+    os.replace(STATUS + ".new", STATUS)
+
+
+def draw(*parts):
+    rule = "─" * 80
+    dashes = "╌" * 80
+    text = "\n".join(parts).replace("RULE", rule).replace("DASHES", dashes)
+    sys.stdout.write("\033[2J\033[H" + text)
+    sys.stdout.flush()
+
+
+def box(last):
+    draw(f"● {last}", "", "RULE", "❯ ", "RULE", "  ? for shortcuts", "\033[4;3H")
+    # Lines end with a plain newline above, so the cursor stands in the box again
+    status("idle")
+
+
+def key(wait=None):
+    if wait is not None and not select.select([0], [], [], wait)[0]:
+        return ""
+    return os.read(0, 4096).decode(errors="replace")
+
+
+def ask(kind):
+    if kind == "ask":
+        body = [" Bash command", "", *("   " + line for line in COMMAND.split("\n")), "   Migrate staging", ""]
+        question = "Do you want to proceed?"
+    else:
+        body = [" Edit file", " greeting.txt", "DASHES", " 1 -Helo there", " 1 +Hello there", "DASHES"]
+        question = "Do you want to make this edit to greeting.txt?"
+    draw("● " + TOPICS[kind][3], "", "RULE", *body, " " + question, " ❯ 1. Yes",
+         "   2. Yes, and don't ask again this time", "   3. No", "", " Esc to cancel · Tab to amend")
+    status("waiting", "permission prompt")
+    while True:
+        pressed = key()
+        if pressed in ("1", "2"):
+            if kind == "ask":
+                used("Bash", {"command": COMMAND, "description": "Migrate staging"}, "2 tables changed\nchecks passed")
+            else:
+                used("Edit", {"file_path": "greeting.txt", "old_string": "Helo there", "new_string": "Hello there"}, "ok")
+            said("That worked.")
+            return box("That worked.")
+        if pressed == "\033":
+            write({"type": "user", "message": {"content": [{"type": "text", "text": "[Request interrupted by user for tool use]"}]}})
+            return box("Stopped.")
+
+
+def menu():
+    draw("RULE", " Which colour?", "", " ❯ 1. Teal", "   2. Plum", "",
+         " Enter to select · Tab/Arrow keys to navigate · Esc to cancel")
+    status("waiting", "input needed")
+    while key() not in ("\r", "\n", "\033", "1", "2"):
+        pass
+    box("Noted.")
+
+
+def work():
+    n = 62
+    while True:
+        draw(f"● The index is at {n}%.", "", f"✻ Indexing… ({n}s · esc to interrupt)", "", "RULE", "❯ ", "RULE",
+             "  ⏵⏵ esc to interrupt")
+        if n == 62:
+            status("busy")
+        if key(2) == "\033":
+            write({"type": "user", "message": {"content": "[Request interrupted by user]"}})
+            return box("Stopped.")
+        n = min(n + 1, 99)
+
+
+os.makedirs(os.path.dirname(RECORD), exist_ok=True)
+os.makedirs(os.path.dirname(STATUS), exist_ok=True)
+if not os.path.exists(RECORD):
+    _, wish, first, last = TOPICS[start]
+    write({"type": "never-heard-of", "made": "up"})
+    typed(wish)
+    said(first)
+    used("Read", {"file_path": "/made/up/orders.sql"}, "create table orders (id bigint);")
+    if start == "ask":
+        used("Edit", {"file_path": "/made/up/014_payments.sql", "old_string": "alter table orders add paid numeric;",
+                      "new_string": "create table payments (\n  order_id bigint references orders(id),\n  amount numeric(10,2) not null\n);"}, "ok")
+        used("Bash", {"command": "make test", "description": "Run the tests"}, "12 passed")
+    said(last)
+
+old = termios.tcgetattr(0)
+tty.setcbreak(0)
+sys.stdout.write("\033[?2004h")
+try:
+    {"ask": lambda: ask("ask"), "edit": lambda: ask("edit"), "menu": menu, "work": work,
+     "idle": lambda: box(TOPICS["idle"][3])}[start]()
+    text = ""
+    while True:
+        text += key()
+        # A message is a paste, then Enter
+        done = re.fullmatch(r"\033\[200~(.*)\033\[201~[\r\n]", text, re.S)
+        if done:
+            wish = done.group(1).replace("\r", "\n")
+            typed(wish)
+            status("busy")
+            draw("✻ Thinking… (1s · esc to interrupt)", "", "RULE", "❯ ", "RULE")
+            time.sleep(1.5)
+            said(f"You wrote {len(wish)} characters. Noted.")
+            box("Noted.")
+            text = ""
+        elif text and not text.startswith("\033[200~"):
+            text = ""
+finally:
+    termios.tcsetattr(0, termios.TCSADRAIN, old)
+    os.unlink(STATUS)
