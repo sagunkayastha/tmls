@@ -123,7 +123,10 @@ pub(crate) fn permission(screen: &str) -> Option<Dialog> {
     let mut shown = body
         .iter()
         .enumerate()
-        .filter(|(i, line)| !line.is_empty() && !is_dashes(line) && !(*i < dashes && line.trim().starts_with("Tip: ")))
+        .filter(|(i, line)| {
+            let tip = *i < dashes && line.trim().starts_with("Tip: ");
+            !(tip || line.is_empty() || is_dashes(line))
+        })
         .map(|(_, line)| line.strip_prefix(' ').unwrap_or(line).to_string());
     let title = shown.next()?.trim().to_string();
     let lines: Vec<String> = shown.collect();

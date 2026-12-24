@@ -113,6 +113,8 @@ final class HostModel: Identifiable {
             let read = try await link.home(folder: folder)
             // Not when the folder was changed meanwhile
             if folder == address.dayFolder { (day, dayProblem) = (read, nil) }
+        } catch ActError.BadInput {
+            dayProblem = "the day folder is not a path. Use one like /srv/day or ~/day."
         } catch {
             dayProblem = (error as? ActError)?.words ?? error.localizedDescription
         }

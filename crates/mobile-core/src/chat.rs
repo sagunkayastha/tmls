@@ -125,16 +125,16 @@ impl Conversation {
             "user" if is("isCompactSummary") => {
                 self.add(id.into(), ChatKind::Note, "The conversation up to here was summarised".into())
             }
-            "user" => self.from_user(id, content),
+            "user" => self.add_user(id, content),
             "assistant" => {
                 let kind = if is("isApiErrorMessage") { ChatKind::Note } else { ChatKind::Reply };
-                self.from_claude(id, content, kind)
+                self.add_claude(id, content, kind)
             }
             _ => None,
         }
     }
 
-    fn from_user(&mut self, id: &str, content: &Value) -> Option<()> {
+    fn add_user(&mut self, id: &str, content: &Value) -> Option<()> {
         if let Some(text) = content.as_str() {
             return self.wrote(id.into(), text);
         }
@@ -165,7 +165,7 @@ impl Conversation {
         self.add(id, ChatKind::User, typed(text)?)
     }
 
-    fn from_claude(&mut self, id: &str, content: &Value, kind: ChatKind) -> Option<()> {
+    fn add_claude(&mut self, id: &str, content: &Value, kind: ChatKind) -> Option<()> {
         let mut changed = None;
         for (i, block) in content.as_array()?.iter().enumerate() {
             let id = format!("{id}.{i}");

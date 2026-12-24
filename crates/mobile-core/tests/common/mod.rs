@@ -79,12 +79,19 @@ impl Host {
         self.target(Some(fs::read_to_string(self.dir.join("hostkey.pub")).unwrap()))
     }
 
-    /// A session with the made-up Claude of `fake_claude.py` in it
+    /// A session with the made-up Claude of `fake_claude.py` in it, which has drawn its screen: a
+    /// list from before that has it as starting, so as done afterwards
     pub fn claude(&self, name: &str, start: &str) {
         let fake = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_claude.py");
         let home = self.dir.join("home");
+        // Written last
+        let ready = || fs::read_dir(home.join(".claude/sessions")).map_or(0, |files| {
+            files.flatten().filter(|file| file.path().extension().is_some_and(|e| e == "json")).count()
+        });
+        let before = ready();
         ok(self.tmux().env("HOME", &home).args(["new-session", "-d", "-s", name, "-x", "90", "-y", "30"])
             .arg(format!("exec env HOME='{}' python3 '{fake}' {name} {start}", home.display())));
+        eventually("the made-up Claude is ready", || ready() > before);
     }
 
     pub fn screen(&self, name: &str) -> String {

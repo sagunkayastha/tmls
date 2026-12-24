@@ -149,7 +149,7 @@ private struct DayOfHost: View {
                     }
                 }
                 BlockCard(title: "Failed", none: "Nothing failed", block: day.failed, bad: true)
-            } else if host.dayProblem == nil {
+            } else if host.dayProblem == nil, host.state == .online {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }

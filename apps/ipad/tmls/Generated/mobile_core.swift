@@ -800,6 +800,11 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func close() 
     
     /**
+     * Reads the user's day from the files in `folder` on the host; `~/` in front is the home folder.
+     */
+    func home(folder: String) async throws  -> Home
+    
+    /**
      * Stops Claude's turn. True when it was sent: only while Claude works, because the same key
      * means No to a dialog.
      */
@@ -936,6 +941,25 @@ open func close()  {try! rustCall() {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Reads the user's day from the files in `folder` on the host; `~/` in front is the home folder.
+     */
+open func home(folder: String)async throws  -> Home  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_home(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(folder)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeHome_lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
 }
     
     /**
@@ -2084,6 +2108,226 @@ public func FfiConverterTypeDialog_lift(_ buf: RustBuffer) throws -> Dialog {
 #endif
 @Sendable public func FfiConverterTypeDialog_lower(_ value: Dialog) -> RustBuffer {
     return FfiConverterTypeDialog.lower(value)
+}
+
+
+public struct Home: Equatable, Hashable {
+    /**
+     * `needs.json`: what others need from the user
+     */
+    public var needs: HomeBlock
+    /**
+     * The file with `timers`: services that are down and timers that failed
+     */
+    public var failed: HomeBlock
+    /**
+     * `night.json`: what the jobs of the night brought
+     */
+    public var results: HomeBlock
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `needs.json`: what others need from the user
+         */needs: HomeBlock, 
+        /**
+         * The file with `timers`: services that are down and timers that failed
+         */failed: HomeBlock, 
+        /**
+         * `night.json`: what the jobs of the night brought
+         */results: HomeBlock) {
+        self.needs = needs
+        self.failed = failed
+        self.results = results
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Home: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHome: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Home {
+        return
+            try Home(
+                needs: FfiConverterTypeHomeBlock.read(from: &buf), 
+                failed: FfiConverterTypeHomeBlock.read(from: &buf), 
+                results: FfiConverterTypeHomeBlock.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Home, into buf: inout [UInt8]) {
+        FfiConverterTypeHomeBlock.write(value.needs, into: &buf)
+        FfiConverterTypeHomeBlock.write(value.failed, into: &buf)
+        FfiConverterTypeHomeBlock.write(value.results, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHome_lift(_ buf: RustBuffer) throws -> Home {
+    return try FfiConverterTypeHome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHome_lower(_ value: Home) -> RustBuffer {
+    return FfiConverterTypeHome.lower(value)
+}
+
+
+public struct HomeBlock: Equatable, Hashable {
+    /**
+     * When its program wrote it, as in RFC 3339
+     */
+    public var updated: String?
+    /**
+     * From this age on it is old
+     */
+    public var oldAfterMin: UInt32?
+    /**
+     * Why there is nothing, or why what is there may be wrong
+     */
+    public var problem: String?
+    public var items: [HomeItem]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * When its program wrote it, as in RFC 3339
+         */updated: String?, 
+        /**
+         * From this age on it is old
+         */oldAfterMin: UInt32?, 
+        /**
+         * Why there is nothing, or why what is there may be wrong
+         */problem: String?, items: [HomeItem]) {
+        self.updated = updated
+        self.oldAfterMin = oldAfterMin
+        self.problem = problem
+        self.items = items
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HomeBlock: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHomeBlock: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HomeBlock {
+        return
+            try HomeBlock(
+                updated: FfiConverterOptionString.read(from: &buf), 
+                oldAfterMin: FfiConverterOptionUInt32.read(from: &buf), 
+                problem: FfiConverterOptionString.read(from: &buf), 
+                items: FfiConverterSequenceTypeHomeItem.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HomeBlock, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.updated, into: &buf)
+        FfiConverterOptionUInt32.write(value.oldAfterMin, into: &buf)
+        FfiConverterOptionString.write(value.problem, into: &buf)
+        FfiConverterSequenceTypeHomeItem.write(value.items, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHomeBlock_lift(_ buf: RustBuffer) throws -> HomeBlock {
+    return try FfiConverterTypeHomeBlock.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHomeBlock_lower(_ value: HomeBlock) -> RustBuffer {
+    return FfiConverterTypeHomeBlock.lower(value)
+}
+
+
+public struct HomeItem: Equatable, Hashable {
+    public var title: String
+    public var detail: String?
+    /**
+     * Who asks, or how a job ended
+     */
+    public var label: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(title: String, detail: String?, 
+        /**
+         * Who asks, or how a job ended
+         */label: String?) {
+        self.title = title
+        self.detail = detail
+        self.label = label
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HomeItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHomeItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HomeItem {
+        return
+            try HomeItem(
+                title: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterOptionString.read(from: &buf), 
+                label: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HomeItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterOptionString.write(value.detail, into: &buf)
+        FfiConverterOptionString.write(value.label, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHomeItem_lift(_ buf: RustBuffer) throws -> HomeItem {
+    return try FfiConverterTypeHomeItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHomeItem_lower(_ value: HomeItem) -> RustBuffer {
+    return FfiConverterTypeHomeItem.lower(value)
 }
 
 
@@ -3546,6 +3790,31 @@ fileprivate struct FfiConverterSequenceTypeChoice: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeHomeItem: FfiConverterRustBuffer {
+    typealias SwiftType = [HomeItem]
+
+    public static func write(_ value: [HomeItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHomeItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HomeItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HomeItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHomeItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSessionRow: FfiConverterRustBuffer {
     typealias SwiftType = [SessionRow]
 
@@ -3664,6 +3933,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_close() != 39924) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_home() != 3637) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_interrupt() != 23154) {
