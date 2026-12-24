@@ -9,6 +9,7 @@ lib=$target/debug/libmobile_core.so
 [ -e "$lib" ] || lib=$target/debug/libmobile_core.dylib
 out="$target/swift-bindings"
 cargo run --locked -q -p mobile-core --features bindgen --bin uniffi-bindgen -- generate "$lib" --language swift --no-format --out-dir "$out"
-sed 's/[[:blank:]]*$//' "$out/mobile_core.swift" > apps/astra/tmls/Generated/mobile_core.swift
+# UniFFI omits the last newline. Print each line with one terminator on both Linux and macOS.
+awk '{ sub(/[[:blank:]]+$/, ""); print }' "$out/mobile_core.swift" > apps/astra/tmls/Generated/mobile_core.swift
 sed 's/[[:blank:]]*$//' "$out/mobile_coreFFI.h" | sed '${/^$/d;}' > apps/astra/MobileCoreFFI/mobile_coreFFI.h
 cp "$out/mobile_coreFFI.modulemap" apps/astra/MobileCoreFFI/module.modulemap
