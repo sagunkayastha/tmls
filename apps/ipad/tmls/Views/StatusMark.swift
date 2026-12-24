@@ -34,7 +34,8 @@ struct StatusMark: View {
             case .running:
                 Image(systemName: "progress.indicator")
                     .foregroundStyle(.secondary)
-                    .symbolEffect(.variableColor.iterative, isActive: !calm)
+                    // With rests: without them the screen is drawn 60 times a second all day
+                    .symbolEffect(.variableColor.iterative, options: .repeat(.periodic(delay: 3)), isActive: !calm)
             case .idle:
                 Image(systemName: "circle").imageScale(.small).foregroundStyle(.tertiary)
             }

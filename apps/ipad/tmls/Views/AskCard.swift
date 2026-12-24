@@ -3,6 +3,8 @@ import SwiftUI
 /// The question of a session with its answers. Solid, not glass: what it says must be easy to read.
 struct AskCard: View {
     let session: SessionModel
+    /// Takes the keyboard away, for when it leaves no room for the question
+    let makeRoom: () -> Void
     @Environment(WindowModel.self) private var window
 
     var body: some View {
@@ -21,14 +23,36 @@ struct AskCard: View {
                 }
             }
         case let .permission(dialog):
-            card {
-                VStack(alignment: .leading, spacing: 2) {
-                    marked(dialog.question, "questionmark.circle.fill", .orange).font(.headline)
-                    Text(dialog.title).font(.subheadline).foregroundStyle(.secondary)
+            // The answers stand only beside a text that can be read: all of it, or enough of it to
+            // scroll. With less room there is one line, and no Approve.
+            AtMost(height: 560) {
+                ViewThatFits(in: .vertical) {
+                    permission(dialog, scrolls: nil)
+                    permission(dialog, scrolls: 260)
+                    permission(dialog, scrolls: 110)
+                    card {
+                        HStack {
+                            marked(dialog.question, "questionmark.circle.fill", .orange).font(.headline).lineLimit(1)
+                            Spacer()
+                            Button("Show", action: makeRoom)
+                                .buttonStyle(.bordered)
+                                .controlSize(.regular)
+                                .accessibilityIdentifier("showQuestion")
+                        }
+                    }
                 }
-                DialogText(lines: dialog.lines)
-                answers(dialog)
             }
+        }
+    }
+
+    private func permission(_ dialog: Dialog, scrolls height: CGFloat?) -> some View {
+        card {
+            VStack(alignment: .leading, spacing: 2) {
+                marked(dialog.question, "questionmark.circle.fill", .orange).font(.headline)
+                Text(dialog.title).font(.subheadline).foregroundStyle(.secondary)
+            }
+            DialogText(lines: dialog.lines, scrolls: height)
+            answers(dialog)
         }
     }
 
@@ -66,6 +90,7 @@ struct AskCard: View {
                     Text("Reject").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .tint(.primary)
                 Button { session.answer(dialog, number: 1) } label: {
                     Text("Approve").frame(maxWidth: .infinity)
                 }
@@ -79,6 +104,7 @@ struct AskCard: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.circle)
+                    .tint(.primary)
                 }
             }
             .fontWeight(.semibold)
@@ -97,21 +123,23 @@ struct AskCard: View {
     }
 }
 
-/// Everything Claude wants to run or change. Never cut: when it is too long for the card it
-/// scrolls, and says so. With the keyboard up there is less room than usual.
+/// Everything Claude wants to run or change. Never cut: where it scrolls it says so.
 private struct DialogText: View {
     let lines: [String]
+    /// The height to scroll in, or none to show all of it
+    let scrolls: CGFloat?
 
     var body: some View {
-        AtMost(height: 320) {
-            ViewThatFits(in: .vertical) {
+        VStack(alignment: .leading, spacing: 6) {
+            if let scrolls {
+                ScrollView { text }
+                    .scrollIndicators(.visible)
+                    .frame(height: scrolls)
+                Label("Scroll to read all of it", systemImage: "arrow.up.and.down")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
                 text
-                VStack(alignment: .leading, spacing: 6) {
-                    ScrollView { text }.scrollIndicators(.visible)
-                    Label("Scroll to read all of it", systemImage: "arrow.up.and.down")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
             }
         }
         .padding(12)

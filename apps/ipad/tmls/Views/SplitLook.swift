@@ -53,28 +53,37 @@ struct SessionList: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var severalWindows
+    @State private var hold = ListHold()
+    /// The rows as they were when the hold began
+    @State private var held: ListRows?
 
     var body: some View {
         @Bindable var window = window
-        let sessions = app.sessions
+        let rows = held ?? current
         List(selection: $window.open) {
-            ForEach(app.hosts.filter { $0.problem != nil }) { host in
+            ForEach(app.hosts.filter { rows.problems.contains($0.id) }) { host in
                 HostProblemRow(host: host)
             }
-            ForEach(SessionState.sections, id: \.self) { state in
-                let found = sessions.filter { $0.row.state == state }
+            ForEach(rows.sections) { section in
+                let state = section.id
+                let found = section.sessions
                 if !found.isEmpty {
                     Section {
-                        ForEach(found) { session in
-                            SessionRowView(session: session)
-                                .tag(session.id)
-                                .contextMenu {
-                                    if severalWindows {
-                                        Button("Open in New Window", systemImage: "macwindow.badge.plus") {
-                                            openWindow(id: "main", value: session.id)
+                        ForEach(found, id: \.self) { id in
+                            if let session = app.session(id) {
+                                SessionRowView(session: session)
+                                    .tag(session.id)
+                                    .contextMenu {
+                                        if severalWindows {
+                                            Button("Open in New Window", systemImage: "macwindow.badge.plus") {
+                                                openWindow(id: "main", value: session.id)
+                                            }
                                         }
                                     }
-                                }
+                            } else {
+                                // Ended while the rows are held: its place stays until they move again
+                                Text("Ended").foregroundStyle(.secondary).padding(.vertical, 12).selectionDisabled()
+                            }
                         }
                     } header: {
                         HStack {
@@ -88,7 +97,10 @@ struct SessionList: View {
             }
         }
         .listStyle(.sidebar)
-        .animation(.smooth, value: sessions.map(\.row.state))
+        .animation(.smooth, value: rows)
+        .gesture(TouchWatch { hold.touch($0) })
+        .onHover { hold.hover($0) }
+        .onChange(of: hold.holds) { _, holds in held = holds ? current : nil }
         .refreshable { app.refresh() }
         .navigationTitle("Sessions")
         .toolbar {
@@ -97,6 +109,27 @@ struct SessionList: View {
             }
         }
     }
+
+    private var current: ListRows {
+        let sessions = app.sessions
+        return ListRows(
+            problems: app.hosts.filter { $0.problem != nil }.map(\.id),
+            sections: SessionState.sections.map { state in
+                ListRows.Section(id: state, sessions: sessions.filter { $0.row.state == state }.map(\.id))
+            }
+        )
+    }
+}
+
+/// Which rows the list has, and in which order
+private struct ListRows: Equatable {
+    struct Section: Identifiable, Equatable {
+        let id: SessionState
+        let sessions: [SessionID]
+    }
+
+    let problems: [HostModel.ID]
+    let sections: [Section]
 }
 
 struct SessionRowView: View {
@@ -148,32 +181,32 @@ struct HostProblemRow: View {
     @State private var showsDetail = false
 
     var body: some View {
-        if let problem = host.problem {
-            Button { showsDetail = true } label: {
-                Label {
-                    VStack(alignment: .leading) {
-                        Text(host.label)
-                        Text(problem.title).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: "wifi.exclamationmark").foregroundStyle(.secondary)
+        // Solved while the rows are held: the row stays until they move again
+        let problem = host.problem ?? ("Connected", "The host is connected again.")
+        Button { showsDetail = true } label: {
+            Label {
+                VStack(alignment: .leading) {
+                    Text(host.label)
+                    Text(problem.title).font(.subheadline).foregroundStyle(.secondary)
                 }
+            } icon: {
+                Image(systemName: "wifi.exclamationmark").foregroundStyle(.secondary)
             }
-            .foregroundStyle(.primary)
-            .selectionDisabled()
-            .popover(isPresented: $showsDetail) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(problem.title).font(.headline)
-                    Text(problem.detail).font(.callout).textSelection(.enabled)
-                    Button("Try again") {
-                        showsDetail = false
-                        host.refresh()
-                    }
-                    .buttonStyle(.borderedProminent)
+        }
+        .foregroundStyle(.primary)
+        .selectionDisabled()
+        .popover(isPresented: $showsDetail) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(problem.title).font(.headline)
+                Text(problem.detail).font(.callout).textSelection(.enabled)
+                Button("Try again") {
+                    showsDetail = false
+                    host.refresh()
                 }
-                .padding(20)
-                .frame(maxWidth: 420, alignment: .leading)
+                .buttonStyle(.borderedProminent)
             }
+            .padding(20)
+            .frame(maxWidth: 420, alignment: .leading)
         }
     }
 }

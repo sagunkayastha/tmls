@@ -4,6 +4,7 @@ import SwiftUI
 struct ChatPane: View {
     let session: SessionModel
     @Environment(WindowModel.self) private var window
+    @FocusState private var writing: Bool
 
     /// Wide enough to read, on any width
     static let width: CGFloat = 700
@@ -44,10 +45,10 @@ struct ChatPane: View {
         }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 10) {
-                AskCard(session: session)
-                // The question gives way when there is little room, these two do not
+                AskCard(session: session) { writing = false }
+                // The question gets the room these two leave
                 OutgoingList(session: session).layoutPriority(1)
-                MessageBox(session: session).layoutPriority(1)
+                MessageBox(session: session, focused: $writing).layoutPriority(1)
             }
             .frame(maxWidth: Self.width + 30)
             .padding(.horizontal, 12)
@@ -230,14 +231,14 @@ private struct OutgoingList: View {
 
 private struct MessageBox: View {
     let session: SessionModel
-    @FocusState private var focused: Bool
+    let focused: FocusState<Bool>.Binding
 
     var body: some View {
         @Bindable var session = session
         HStack(alignment: .bottom, spacing: 8) {
             TextField("Message", text: $session.draft, prompt: Text(hint), axis: .vertical)
                 .lineLimit(1...8)
-                .focused($focused)
+                .focused(focused)
                 .padding(.vertical, 8)
                 .padding(.leading, 8)
                 // A keyboard's Return sends; with Shift, or on the screen's keyboard, it is a new line

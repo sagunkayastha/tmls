@@ -128,6 +128,14 @@ final class LookTests: XCTestCase {
         app.buttons["Send"].tap()
         appears(text("Goes out after the answer"), "the queued message")
         try shot("queued")
+        // No Approve without the command: with little room the card is one line
+        if !app.buttons["Approve"].exists {
+            any("showQuestion").tap()
+            appears(app.buttons["Approve"], "the answers after Show")
+        }
+        XCTAssertGreaterThan(any("dialogText").frame.height, 60, "Approve without a readable command")
+        XCTAssertTrue(text("make migrate ENV=staging").isHittable, "the command is not in sight")
+        try shot("shown-again")
         app.buttons["Approve"].tap()
         appears(text("Approved"), "the confirmation")
         try shot("approved")

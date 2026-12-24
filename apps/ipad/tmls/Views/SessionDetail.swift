@@ -21,8 +21,12 @@ struct SessionDetail: View {
             if let next = app.nextQuestion(after: session.id) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { withAnimation(.smooth) { window.nextQuestion() } } label: {
-                        Label("Next: \(next.row.name)", systemImage: "questionmark.circle.fill")
-                            .labelStyle(.titleAndIcon)
+                        // A Label is only its icon in a bar
+                        HStack(spacing: 6) {
+                            Image(systemName: "questionmark.circle.fill")
+                            Text("Next: \(next.row.name)").lineLimit(1)
+                        }
+                        .padding(.horizontal, 4)
                     }
                     .tint(.orange)
                     .accessibilityIdentifier("nextQuestion")
