@@ -27,6 +27,8 @@ uniffi::setup_scaffolding!();
 #[derive(Clone, uniffi::Record)]
 pub struct Login {
     pub host: String,
+    /// Another address of the same computer, for when it does not answer at `host`
+    pub second: Option<String>,
     pub port: u16,
     pub user: String,
     /// OpenSSH private key text

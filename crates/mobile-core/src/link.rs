@@ -10,7 +10,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use crate::chat::{Conversation, read_script};
-use crate::connection::{CHECK_LIMIT, CONNECT_LIMIT, Connection, RUNTIME, exec, quote, sign_in};
+use crate::connection::{CHECK_LIMIT, Connection, RUNTIME, exec, quote, reach};
 use crate::{Asking, ChatItem, CloseReason, Dialog, Home, Login, dialog, home};
 
 const LIST_EVERY: Duration = Duration::from_secs(5);
@@ -457,8 +457,8 @@ async fn keep(
         }
         listener.state(HostState::Connecting);
         let log = |line: &str| listener.log(line.to_string());
-        let reason = match timeout(CONNECT_LIMIT, sign_in(login.clone(), &log)).await {
-            Ok(Ok(connection)) => {
+        let reason = match reach(login.clone(), &log).await {
+            Ok(connection) => {
                 failures = 0;
                 let connection = Arc::new(connection);
                 *shared.connection.lock().unwrap() = Some(connection.clone());
@@ -469,8 +469,7 @@ async fn keep(
                     None => return,
                 }
             }
-            Ok(Err(reason)) => reason,
-            Err(_) => CloseReason::Unreachable { detail: "no answer in 12 s".into() },
+            Err(reason) => reason,
         };
         let detail = match reason {
             CloseReason::Unreachable { detail } | CloseReason::Lost { detail } => detail,

@@ -185,3 +185,50 @@ fn ends_are_told_apart() {
     let (_s, screen) = start(nobody);
     assert!(matches!(screen.closed(), CloseReason::Unreachable { .. }));
 }
+
+#[test]
+fn the_second_address_is_used_when_the_first_does_not_answer() {
+    let host = Host::new();
+    let mut target = host.accepted();
+    target.login.host = "127.0.0.2".into();
+    target.login.second = Some("127.0.0.1".into());
+    let (_session, screen) = start(target);
+    screen.is_attached();
+}
+
+/// Away from home, with a stranger's computer at the address the host has at home. Only Linux
+/// answers at all of 127.0.0.0/8.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_stranger_at_the_first_address_gets_nothing() {
+    let host = Host::new();
+    let mut stranger = Host::new();
+    let config = fs::read_to_string(stranger.dir.join("sshd_config")).unwrap()
+        .replace(&format!("Port {}\n", stranger.port), &format!("Port {}\n", host.port))
+        .replace("ListenAddress 127.0.0.1", "ListenAddress 127.0.0.2");
+    fs::write(stranger.dir.join("sshd_config"), config).unwrap();
+    stranger.port = host.port;
+    stranger.restart_sshd();
+    let port = host.port;
+    eventually("the stranger listens", || std::net::TcpStream::connect(("127.0.0.2", port)).is_ok());
+
+    let mut target = host.accepted();
+    target.login.host = "127.0.0.2".into();
+    target.login.second = Some("127.0.0.1".into());
+    let (session, screen) = start(target.clone());
+    screen.is_attached();
+    session.close();
+
+    // The host itself is gone: no alarm about its key, the app goes on trying
+    drop(host);
+    let (_session, screen) = start(target.clone());
+    let CloseReason::Unreachable { detail } = screen.closed() else { panic!("not unreachable") };
+    assert!(detail.contains("another computer"), "{detail}");
+
+    // Without a second address it is the warning it always was
+    target.login.second = None;
+    let (_session, screen) = start(target);
+    assert!(matches!(screen.closed(), CloseReason::HostKeyChanged { .. }));
+    let log = stranger.log();
+    assert!(!log.contains("Accepted") && !log.contains("publickey"), "{log}");
+}

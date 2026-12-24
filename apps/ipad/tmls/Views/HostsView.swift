@@ -83,8 +83,12 @@ private struct HostEditor: View {
             Section {
                 field("Name", "optional", $address.name)
                 field("Host", "name or address", $address.host).keyboardType(.URL)
+                field("Second address", "optional", Binding(get: { address.second ?? "" }, set: { address.second = $0 }))
+                    .keyboardType(.URL)
                 field("Port", "22", $port).keyboardType(.numberPad)
                 field("User", "user name", $address.user)
+            } footer: {
+                Text("The second address is the same computer in your private network, for when it does not answer at the first.")
             }
             Section {
                 field("Day folder", "optional", Binding(get: { address.dayFolder ?? "" }, set: { address.dayFolder = $0 }))
@@ -138,6 +142,8 @@ private struct HostEditor: View {
         clean.name = address.name.trimmingCharacters(in: .whitespaces)
         clean.host = address.host.trimmingCharacters(in: .whitespaces)
         clean.user = address.user.trimmingCharacters(in: .whitespaces)
+        let second = address.second?.trimmingCharacters(in: .whitespaces) ?? ""
+        clean.second = second.isEmpty || second == clean.host ? nil : second
         let folder = address.dayFolder?.trimmingCharacters(in: .whitespaces) ?? ""
         clean.dayFolder = folder.isEmpty ? nil : folder
         guard let number = UInt16(port.trimmingCharacters(in: .whitespaces)), number > 0,

@@ -25,7 +25,10 @@ AuthorizedKeysFile $d/authorized_keys
 PasswordAuthentication no
 SetEnv TMUX_TMPDIR=$h/tmux HOME=$h/home PATH=$(dirname "$(command -v tmux)"):/usr/bin:/bin
 C
-  /usr/sbin/sshd -D -f "$h/sshd_config" -E "$d/sshd.log" &
+  serve "$1"
+}
+serve() {
+  /usr/sbin/sshd -D -f "$d/$1/sshd_config" -E "$d/sshd.log" &
   pids="${pids:-} $!"
 }
 # on NAME SESSION COMMAND
@@ -37,6 +40,7 @@ claude() { on "$1" "$2" "exec python3 '$fake' $2 $3"; }
 host desk 2222
 desk=$!
 host laptop 22222
+laptop=$!
 cat > "$d/demo.sh" <<'C'
 clear
 for c in 1 2 3 4 5 6; do printf '\033[4%sm   \033[0m\033[3%sm colour %s \033[0m' $c $c $c; done
@@ -65,7 +69,15 @@ below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }
   kill -KILL $(below $desk)
   touch "$d/dropped" ) &
 pids="$pids $!"
-trap 'kill $pids 2>/dev/null || true; for h in desk laptop; do TMUX_TMPDIR=$d/$h/tmux tmux kill-server || true; done' EXIT
+( while [ ! -e "$d/away" ]; do sleep 0.2; done
+  kill -KILL $laptop $(below $laptop)
+  touch "$d/away-done"
+  while [ ! -e "$d/back" ]; do sleep 0.2; done
+  serve laptop
+  echo $! > "$d/laptop.pid"
+  touch "$d/back-done" ) &
+pids="$pids $!"
+trap '[ ! -e "$d/laptop.pid" ] || kill $(cat "$d/laptop.pid") || true; kill $pids 2>/dev/null || true; for h in desk laptop; do TMUX_TMPDIR=$d/$h/tmux tmux kill-server || true; done' EXIT
 
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 export TEST_RUNNER_TMLS_FOLDER=$d TEST_RUNNER_TMLS_USER=$(id -un)

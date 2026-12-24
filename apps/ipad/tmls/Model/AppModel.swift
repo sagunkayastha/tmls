@@ -83,7 +83,7 @@ final class AppModel {
 
     func login(for address: HostAddress) -> Login? {
         guard let privateKey else { return nil }
-        return Login(host: address.host, port: address.port, user: address.user,
+        return Login(host: address.host, second: address.second, port: address.port, user: address.user,
                      privateKey: privateKey, hostKey: hostKeys[address.keyID])
     }
 

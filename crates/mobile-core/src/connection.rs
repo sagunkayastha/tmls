@@ -1,6 +1,7 @@
 //! What every connection to a host shares: the host key check, signing in, running one command.
 
 use std::borrow::Cow;
+use std::pin::pin;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -13,6 +14,8 @@ use tokio::time::timeout;
 use crate::{CloseReason, Login, fingerprint};
 
 pub(crate) const CONNECT_LIMIT: Duration = Duration::from_secs(12);
+/// So long the first address is tried alone
+const HEAD_START: Duration = Duration::from_millis(1500);
 pub(crate) const CHECK_LIMIT: Duration = Duration::from_secs(3);
 /// More than this from one command is not an answer to anything the app asks
 const OUTPUT_LIMIT: usize = 32 << 20;
@@ -60,8 +63,67 @@ pub(crate) fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
-/// Connects, checks the host key and signs in. `log` gets steps only.
-pub(crate) async fn sign_in(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
+/// Signs in at the first of the login's addresses that is the host. Both must show the same key: in
+/// another network a stranger's computer can have the first address.
+pub(crate) async fn reach(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
+    let Some(second) = login.second.clone() else { return attempt(login, log).await };
+    let mut first = pin!(attempt(login.clone(), log));
+    let mut second = pin!(async {
+        log("trying the second address");
+        attempt(Login { host: second, ..login }, log).await
+    });
+    let mut missed = match timeout(HEAD_START, &mut first).await {
+        Ok(Err(why)) if not_there(&why) => Some(why),
+        Ok(done) => return done,
+        Err(_) => None,
+    };
+    if missed.is_none() {
+        tokio::select! {
+            done = &mut first => match done {
+                Err(why) if not_there(&why) => missed = Some(why),
+                done => return done,
+            },
+            done = &mut second => return match done {
+                Err(there) if not_there(&there) => match first.await {
+                    Err(here) if not_there(&here) => Err(neither(here, there)),
+                    done => done,
+                },
+                done => done,
+            },
+        }
+    }
+    match (missed, second.await) {
+        (Some(here), Err(there)) if not_there(&there) => Err(neither(here, there)),
+        (_, done) => done,
+    }
+}
+
+/// The host may still answer at its other address
+fn not_there(why: &CloseReason) -> bool {
+    matches!(why, CloseReason::Unreachable { .. } | CloseReason::HostKeyChanged { .. })
+}
+
+fn neither(here: CloseReason, there: CloseReason) -> CloseReason {
+    match (here, there) {
+        (_, changed @ CloseReason::HostKeyChanged { .. }) => changed,
+        // Away from home this is no reason to stop trying
+        (CloseReason::HostKeyChanged { .. }, CloseReason::Unreachable { detail }) => CloseReason::Unreachable {
+            detail: format!("another computer answers at the first address; second address: {detail}"),
+        },
+        (CloseReason::Unreachable { detail: first }, CloseReason::Unreachable { detail }) => {
+            CloseReason::Unreachable { detail: format!("{first}; second address: {detail}") }
+        }
+        (here, _) => here,
+    }
+}
+
+async fn attempt(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
+    let late = || Err(CloseReason::Unreachable { detail: format!("no answer in {} s", CONNECT_LIMIT.as_secs()) });
+    timeout(CONNECT_LIMIT, sign_in(login, log)).await.unwrap_or_else(|_| late())
+}
+
+/// Connects to `login.host`, checks the host key and signs in. `log` gets steps only.
+async fn sign_in(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
     let bad = |detail: &str| CloseReason::BadInput { detail: detail.into() };
     let unreachable = |e: russh::Error| CloseReason::Unreachable { detail: e.to_string() };
     if login.host.is_empty() || login.user.is_empty() {

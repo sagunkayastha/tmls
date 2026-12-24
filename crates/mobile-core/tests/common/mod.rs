@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use mobile_core::{KeyPair, Login, Target, generate_key};
 
 pub const LIMIT: Duration = Duration::from_secs(10);
@@ -41,7 +43,9 @@ pub fn start_sshd(dir: &Path, port: u16) -> Child {
 
 impl Host {
     pub fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!("mobile-core-{}-{:?}", std::process::id(), std::thread::current().id()));
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let number = MADE.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("mobile-core-{}-{number}", std::process::id()));
         fs::create_dir_all(dir.join("tmux")).unwrap();
         fs::create_dir_all(dir.join("home")).unwrap();
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -67,6 +71,7 @@ impl Host {
     pub fn target(&self, host_key: Option<String>) -> Target {
         let login = Login {
             host: "127.0.0.1".into(),
+            second: None,
             port: self.port,
             user: ok(Command::new("id").arg("-un")),
             private_key: self.key.private_key.clone(),

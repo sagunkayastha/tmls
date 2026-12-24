@@ -11,6 +11,8 @@ struct Outgoing: Identifiable, Equatable {
     enum State: Equatable { case queued, sending, sent, failed(String) }
     let id = UUID()
     let text: String
+    /// The conversation it was written for
+    var chat: String?
     var state: State
 }
 
@@ -40,13 +42,15 @@ final class SessionModel: Identifiable {
     @ObservationIgnored private var readerID: String?
     @ObservationIgnored private var readerLink: HostLink?
     @ObservationIgnored private var looking = false
-    @ObservationIgnored private var userTexts: Set<String> = []
+    /// The user's messages that the chat has shown
+    @ObservationIgnored private var read: Set<String> = []
 
     init(row: SessionRow, host: HostModel) {
         id = SessionID(host: host.id, name: row.name)
         self.row = row
         self.host = host
         draft = UserDefaults.standard.dictionary(forKey: "drafts")?["\(host.id)/\(row.name)"] as? String ?? ""
+        outgoing = Outbox.messages(of: id)
         if row.state == .waiting { look() }
     }
 
@@ -134,29 +138,33 @@ final class SessionModel: Identifiable {
     // MARK: messages
 
     /// Whether a message goes out at once
-    var takesMessages: Bool { row.state != .running && row.state != .waiting && asking == .nothing }
+    var takesMessages: Bool { hostState == .online && row.state != .running && row.state != .waiting && asking == .nothing }
 
     /// Sends the draft, or queues it while Claude works or asks
     func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         draft = ""
-        let message = Outgoing(text: text, state: .queued)
-        outgoing.append(message)
-        if takesMessages { send(message.id) }
+        outgoing.append(Outgoing(text: text, chat: row.chat, state: .queued))
+        _ = saveOutgoing()
+        sendQueued()
     }
 
     func send(_ message: Outgoing.ID) {
         guard let at = outgoing.firstIndex(where: { $0.id == message }), outgoing[at].state != .sending else { return }
-        guard let link = host.link else { return fail(message, "No connection.") }
+        // Nothing goes out without a connection: it waits for the next list
+        guard let link = host.link, hostState == .online else { return set(message, .queued) }
         outgoing[at].state = .sending
+        // Not sent unless the file knows: else it could go out twice after the app ended
+        guard saveOutgoing() else { return fail(message, "Not sent: this iPad could not save it first.") }
         let text = outgoing[at].text
         Task {
             do {
                 try await link.send(name: row.name, pane: row.pane, text: text)
                 set(message, .sent)
                 await readChat()
-            } catch ActError.Asks {
+            } catch ActError.Asks, ActError.NotConnected {
+                // Neither of them typed anything
                 set(message, .queued)
             } catch {
                 fail(message, (error as? ActError)?.words ?? error.localizedDescription)
@@ -166,6 +174,7 @@ final class SessionModel: Identifiable {
 
     func remove(_ message: Outgoing.ID) {
         outgoing.removeAll { $0.id == message && $0.state != .sending }
+        _ = saveOutgoing()
     }
 
     /// Back into the message box, to change it
@@ -178,7 +187,10 @@ final class SessionModel: Identifiable {
     private func set(_ message: Outgoing.ID, _ state: Outgoing.State) {
         guard let at = outgoing.firstIndex(where: { $0.id == message }) else { return }
         outgoing[at].state = state
+        _ = saveOutgoing()
     }
+
+    private func saveOutgoing() -> Bool { Outbox.save(outgoing, of: id) }
 
     private func fail(_ message: Outgoing.ID, _ why: String) { set(message, .failed(why)) }
 
@@ -186,6 +198,9 @@ final class SessionModel: Identifiable {
     private func sendQueued() {
         guard takesMessages, !outgoing.contains(where: { $0.state == .sending }),
               let next = outgoing.first(where: { $0.state == .queued }) else { return }
+        if let chat = next.chat, let now = row.chat, chat != now {
+            return fail(next.id, "Not sent: another conversation is open in this session now.")
+        }
         send(next.id)
     }
 
@@ -209,7 +224,7 @@ final class SessionModel: Identifiable {
         if readerID != id {
             // Another conversation in the same session
             (reader, readerID) = (link.chat(id: id), id)
-            (chat, chatLoaded) = ([], false)
+            (chat, chatLoaded, read) = ([], false, [])
             readerLink = link
         } else if readerLink !== link {
             // The host was connected again by hand
@@ -221,10 +236,15 @@ final class SessionModel: Identifiable {
         guard readerID == id else { return }
         if let items = news {
             chat = ChatBlock.blocks(of: items)
-            let texts = Set(items.lazy.filter { $0.kind == .user }.map(\.text))
-            let new = texts.subtracting(userTexts)
-            userTexts = texts
-            outgoing.removeAll { ($0.state == .sent || $0.state == .sending) && new.contains($0.text) }
+            // One message in the chat stands for one that was sent. The first time the chat is
+            // read it holds old ones too, which say nothing about one that is still going out
+            let first = !chatLoaded
+            for item in items where item.kind == .user && read.insert(item.id).inserted {
+                if let at = outgoing.firstIndex(where: {
+                    $0.text == item.text && ($0.state == .sent || ($0.state == .sending && !first))
+                }) { outgoing.remove(at: at) }
+            }
+            _ = saveOutgoing()
         }
         chatLoaded = true
     }

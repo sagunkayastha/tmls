@@ -6,6 +6,8 @@ struct HostAddress: Codable, Equatable, Identifiable {
     /// What the app calls it; empty means its address
     var name = ""
     var host = ""
+    /// Another address of the same computer, for away from home. Same port, same host key
+    var second: String?
     var port: UInt16 = 22
     var user = ""
     /// The folder with the files of the user's day, if this host has one. Optional: hosts saved
@@ -75,7 +77,8 @@ final class HostModel: Identifiable {
 
     func change(to address: HostAddress) {
         guard address != self.address else { return }
-        let sameHost = (address.host, address.port, address.user) == (self.address.host, self.address.port, self.address.user)
+        let sameHost = (address.host, address.port, address.user, address.second)
+            == (self.address.host, self.address.port, self.address.user, self.address.second)
         if address.dayFolder != self.address.dayFolder { (day, dayProblem) = (nil, nil) }
         self.address = address
         if !sameHost {

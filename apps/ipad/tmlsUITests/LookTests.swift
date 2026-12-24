@@ -71,10 +71,11 @@ final class LookTests: XCTestCase {
     }
 
     /// `more` goes into the port field, which holds 22: the result is the same wherever the cursor is
-    private func addHost(_ name: String, port more: String, day: String? = nil) {
+    private func addHost(_ name: String, at host: String = "127.0.0.1", second: String? = nil, port more: String, day: String? = nil) {
         any("addHost").tap()
         fill("Name", name)
-        fill("Host", "127.0.0.1")
+        fill("Host", host)
+        if let second { fill("Second address", second) }
         fill("Port", more)
         fill("User", environment["TMLS_USER"]!)
         if let day { fill("Day folder", day) }
@@ -94,7 +95,8 @@ final class LookTests: XCTestCase {
         appears(key, "the key")
         try (key.label + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
         addHost("desk", port: "22", day: folder.path + "/day")
-        addHost("laptop", port: "222")
+        // Nothing answers at its first address
+        addHost("laptop", at: "away.invalid", second: "127.0.0.1", port: "222")
         try shot("hosts")
         app.buttons["Done"].tap()
 
@@ -174,7 +176,36 @@ final class LookTests: XCTestCase {
         appears(text("It writes three formats"), "the reply with a list")
         try shot("markdown")
 
+        try savedMessage()
         try terminal()
+    }
+
+    /// Written while the host is away, still there after the app ended, sent once when it is back
+    private func savedMessage() throws {
+        try tell("away")
+        appears(text("Offline, trying again"), "the host is away", within: 40)
+        let message = any("message")
+        message.tap()
+        message.typeText("Add a yaml export")
+        app.buttons["Send"].tap()
+        appears(text("Goes out when the host is connected again"), "the saved message")
+        try shot("saved")
+        app.terminate()
+        try tell("back")
+        app.launch()
+        openSession("notes-cli")
+        appears(text("You wrote 17 characters"), "the reply to the saved message", within: 40)
+        Thread.sleep(forTimeInterval: 8)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'You wrote 17'")).count, 1, "sent twice")
+        XCTAssertFalse(app.buttons["Send now"].exists, "it still waits")
+        try shot("saved-sent")
+    }
+
+    /// ui-test.sh sees the file, does it and answers
+    private func tell(_ what: String) throws {
+        try "x".write(to: folder.appending(path: what), atomically: true, encoding: .utf8)
+        for _ in 0..<150 where read("\(what)-done") == nil { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertNotNil(read("\(what)-done"), "\(what) was not done")
     }
 
     private func waitUntilGone(_ element: XCUIElement) {

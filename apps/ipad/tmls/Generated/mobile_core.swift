@@ -2399,6 +2399,10 @@ public func FfiConverterTypeKeyPair_lift(_ buf: RustBuffer) throws -> KeyPair {
  */
 public struct Login: Equatable, Hashable {
     public var host: String
+    /**
+     * Another address of the same computer, for when it does not answer at `host`
+     */
+    public var second: String?
     public var port: UInt16
     public var user: String
     /**
@@ -2412,7 +2416,10 @@ public struct Login: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(host: String, port: UInt16, user: String, 
+    public init(host: String, 
+        /**
+         * Another address of the same computer, for when it does not answer at `host`
+         */second: String?, port: UInt16, user: String, 
         /**
          * OpenSSH private key text
          */privateKey: String, 
@@ -2420,6 +2427,7 @@ public struct Login: Equatable, Hashable {
          * The host key the user accepted (OpenSSH public key text); `None` on the first connection
          */hostKey: String?) {
         self.host = host
+        self.second = second
         self.port = port
         self.user = user
         self.privateKey = privateKey
@@ -2443,6 +2451,7 @@ public struct FfiConverterTypeLogin: FfiConverterRustBuffer {
         return
             try Login(
                 host: FfiConverterString.read(from: &buf), 
+                second: FfiConverterOptionString.read(from: &buf), 
                 port: FfiConverterUInt16.read(from: &buf), 
                 user: FfiConverterString.read(from: &buf), 
                 privateKey: FfiConverterString.read(from: &buf), 
@@ -2452,6 +2461,7 @@ public struct FfiConverterTypeLogin: FfiConverterRustBuffer {
 
     public static func write(_ value: Login, into buf: inout [UInt8]) {
         FfiConverterString.write(value.host, into: &buf)
+        FfiConverterOptionString.write(value.second, into: &buf)
         FfiConverterUInt16.write(value.port, into: &buf)
         FfiConverterString.write(value.user, into: &buf)
         FfiConverterString.write(value.privateKey, into: &buf)

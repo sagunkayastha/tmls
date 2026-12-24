@@ -6,7 +6,7 @@ use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf};
 use tokio::sync::{Notify, mpsc};
 use tokio::time::timeout;
 
-use crate::connection::{CHECK_LIMIT, CONNECT_LIMIT, Connection, RUNTIME, quote, sign_in};
+use crate::connection::{CHECK_LIMIT, CONNECT_LIMIT, Connection, RUNTIME, quote, reach};
 use crate::{CloseReason, Listener, Target};
 
 enum Command {
@@ -75,7 +75,15 @@ async fn run(
     mut commands: mpsc::UnboundedReceiver<Command>,
     listener: Arc<dyn Listener>,
 ) -> CloseReason {
-    let opened = match timeout(CONNECT_LIMIT, open(target, size, &listener)).await {
+    let command = match attach_command(&target.session) {
+        Ok(command) => command,
+        Err(reason) => return reason,
+    };
+    let handle = match reach(target.login, &|line| listener.log(line.into())).await {
+        Ok(handle) => handle,
+        Err(reason) => return reason,
+    };
+    let opened = match timeout(CONNECT_LIMIT, open(handle, command, size, &listener)).await {
         Ok(Ok(opened)) => opened,
         Ok(Err(reason)) => return reason,
         Err(_) => return CloseReason::Unreachable { detail: "no answer in 12 s".into() },
@@ -99,11 +107,13 @@ async fn run(
 
 type Opened = (Connection, ChannelReadHalf, ChannelWriteHalf<client::Msg>);
 
-async fn open(target: Target, (cols, rows): (u32, u32), listener: &Arc<dyn Listener>) -> Result<Opened, CloseReason> {
+async fn open(
+    handle: Connection,
+    command: String,
+    (cols, rows): (u32, u32),
+    listener: &Arc<dyn Listener>,
+) -> Result<Opened, CloseReason> {
     let unreachable = |e: russh::Error| CloseReason::Unreachable { detail: e.to_string() };
-    let command = attach_command(&target.session)?;
-    let handle = sign_in(target.login, &|line| listener.log(line.into())).await?;
-
     listener.log("signed in, opening the terminal".into());
     let channel = handle.channel_open_session().await.map_err(unreachable)?;
     channel.request_pty(true, "xterm-256color", cols, rows, 0, 0, &[]).await.map_err(unreachable)?;

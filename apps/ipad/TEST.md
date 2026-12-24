@@ -27,6 +27,8 @@ question about the folder in the terminal first.
 - [ ] Hosts > a host > Day folder: the folder with needs.json and night.json. Today shows them beside the list
 - [ ] The list's first row, or Cmd-0, leads back to Today from a session
 - [ ] A part that is old says so in red; at most three entries, the others behind "more"
+- [ ] Hosts > a host > Second address: with Wi-Fi off, or away from home, the host still connects
+- [ ] A message written while the host is away waits, is still there after the app was closed, and goes out once
 - [ ] A host that was saved before this build is still there after the update
 
 ## Chat (Claude sessions)

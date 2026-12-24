@@ -204,7 +204,7 @@ private struct OutgoingList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if message.state != .sending, message.state != .sent {
                     Button("Send now") { session.send(message.id) }
-                        .disabled(session.asking != .nothing)
+                        .disabled(session.asking != .nothing || session.hostState != .online)
                     Button("Edit", systemImage: "pencil") { session.edit(message.id) }.labelStyle(.iconOnly)
                 }
                 if message.state != .sending {
@@ -221,6 +221,7 @@ private struct OutgoingList: View {
 
     private func status(of state: Outgoing.State) -> Text {
         switch state {
+        case .queued where session.hostState != .online: Text("Goes out when the host is connected again")
         case .queued: Text(session.asking == .nothing ? "Goes out when Claude is done" : "Goes out after the answer")
         case .sending: Text("Sending…")
         case .sent: Text("Sent, not read yet")
