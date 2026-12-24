@@ -40,6 +40,8 @@ struct SessionDetail: View {
                     }
                     .pickerStyle(.segmented)
                     .labelStyle(.iconOnly)
+                    // By itself it takes the whole bar
+                    .frame(width: 120)
                 }
             }
         }

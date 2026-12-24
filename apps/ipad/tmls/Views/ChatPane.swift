@@ -19,8 +19,9 @@ struct ChatPane: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
         }
+        // Margins, not padding: scrolling to the last block keeps them
+        .contentMargins(.vertical, 14, for: .scrollContent)
         .defaultScrollAnchor(.bottom)
         .scrollPosition(id: place, anchor: .bottom)
         .scrollDismissesKeyboard(.interactively)
@@ -44,8 +45,9 @@ struct ChatPane: View {
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 10) {
                 AskCard(session: session)
-                OutgoingList(session: session)
-                MessageBox(session: session)
+                // The question gives way when there is little room, these two do not
+                OutgoingList(session: session).layoutPriority(1)
+                MessageBox(session: session).layoutPriority(1)
             }
             .frame(maxWidth: Self.width + 30)
             .padding(.horizontal, 12)
@@ -256,7 +258,6 @@ private struct MessageBox: View {
         }
         .labelStyle(.iconOnly)
         .buttonBorderShape(.circle)
-        .fontWeight(.semibold)
         .padding(8)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
         .sensoryFeedback(.impact(weight: .light), trigger: session.outgoing.count) { $1 > $0 }

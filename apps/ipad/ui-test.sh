@@ -73,6 +73,11 @@ xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
 xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
 video=$!
+( for look in dark light; do
+    while [ ! -e "$d/$look" ]; do sleep 0.2; done
+    xcrun simctl ui "$name" appearance $look && touch "$d/$look-set"
+  done ) &
+pids="$pids $!"
 failed=0
 xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
   -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 >"$d/test.log" 2>&1 || failed=1

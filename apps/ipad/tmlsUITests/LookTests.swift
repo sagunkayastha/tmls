@@ -49,6 +49,14 @@ final class LookTests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: seconds), "missing: \(what)")
     }
 
+    /// ui-test.sh sees the file and changes the simulator: XCUIDevice's own way changed nothing
+    private func appearance(_ name: String) throws {
+        try "x".write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
+        for _ in 0..<150 where read("\(name)-set") == nil { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertNotNil(read("\(name)-set"), "the simulator is not \(name)")
+        Thread.sleep(forTimeInterval: 2)
+    }
+
     private func openSession(_ name: String) {
         let row = any("session \(name)")
         appears(row, name)
@@ -57,7 +65,6 @@ final class LookTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        XCUIDevice.shared.appearance = .light
         guard (testRun?.failureCount ?? 0) > 0 else { return }
         try shot("failed")
         try app.debugDescription.write(to: folder.appending(path: "shots/failed.txt"), atomically: true, encoding: .utf8)
@@ -112,10 +119,9 @@ final class LookTests: XCTestCase {
         appears(command, "the command")
         appears(text("make migrate ENV=staging \\\n  && make check ENV=staging"), "all of the command")
         try shot("question")
-        XCUIDevice.shared.appearance = .dark
-        Thread.sleep(forTimeInterval: 1)
+        try appearance("dark")
         try shot("question-dark")
-        XCUIDevice.shared.appearance = .light
+        try appearance("light")
         let message = any("message")
         message.tap()
         message.typeText("Then tell me how long it took")

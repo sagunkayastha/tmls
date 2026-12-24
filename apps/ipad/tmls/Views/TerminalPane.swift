@@ -8,7 +8,8 @@ struct TerminalPane: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            SwiftUI.Color.black.ignoresSafeArea()
+            // Not to the sides: under the list it would shine through
+            SwiftUI.Color.black.ignoresSafeArea(edges: .vertical)
             if let terminal = window.terminal(of: session) {
                 TerminalHost(view: terminal.view)
                     .padding(.horizontal, 4)

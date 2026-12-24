@@ -11,7 +11,7 @@ struct AskCard: View {
             EmptyView()
         case .unclear:
             card {
-                Label("It waits for an answer", systemImage: "questionmark.circle.fill").font(.headline)
+                marked("It waits for an answer", "questionmark.circle.fill", .orange).font(.headline)
                 Text("This question can only be answered in the terminal.").foregroundStyle(.secondary)
                 if window.pane(of: session) != .terminal {
                     Button { window.show(.terminal, of: session) } label: {
@@ -23,7 +23,7 @@ struct AskCard: View {
         case let .permission(dialog):
             card {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(dialog.question, systemImage: "questionmark.circle.fill").font(.headline)
+                    marked(dialog.question, "questionmark.circle.fill", .orange).font(.headline)
                     Text(dialog.title).font(.subheadline).foregroundStyle(.secondary)
                 }
                 DialogText(lines: dialog.lines)
@@ -34,8 +34,6 @@ struct AskCard: View {
 
     private func card(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 12, content: content)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(.primary, .orange)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .padding(18)
@@ -46,6 +44,15 @@ struct AskCard: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("question")
+    }
+
+    /// Only the symbol has the colour
+    private func marked(_ words: String, _ symbol: String, _ colour: Color) -> some View {
+        Label {
+            Text(words)
+        } icon: {
+            Image(systemName: symbol).symbolRenderingMode(.palette).foregroundStyle(.white, colour)
+        }
     }
 
     @ViewBuilder private func answers(_ dialog: Dialog) -> some View {
@@ -82,8 +89,7 @@ struct AskCard: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44)
         case let .done(yes):
-            Label(yes ? "Approved" : "Rejected", systemImage: yes ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(.white, yes ? .green : .gray)
+            marked(yes ? "Approved" : "Rejected", yes ? "checkmark.circle.fill" : "xmark.circle.fill", yes ? .green : .gray)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .transition(.scale(0.8).combined(with: .opacity))
                 .sensoryFeedback(.success, trigger: yes, condition: { _, _ in true })
@@ -92,22 +98,22 @@ struct AskCard: View {
 }
 
 /// Everything Claude wants to run or change. Never cut: when it is too long for the card it
-/// scrolls, and says so.
+/// scrolls, and says so. With the keyboard up there is less room than usual.
 private struct DialogText: View {
     let lines: [String]
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            text
-            VStack(alignment: .leading, spacing: 6) {
-                ScrollView { text }.scrollIndicators(.visible)
-                Label("Scroll to read all of it", systemImage: "arrow.up.and.down")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+        AtMost(height: 320) {
+            ViewThatFits(in: .vertical) {
+                text
+                VStack(alignment: .leading, spacing: 6) {
+                    ScrollView { text }.scrollIndicators(.visible)
+                    Label("Scroll to read all of it", systemImage: "arrow.up.and.down")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
-        .frame(maxHeight: 320)
-        .fixedSize(horizontal: false, vertical: true)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.fill.quaternary, in: .rect(cornerRadius: 14))
@@ -127,5 +133,23 @@ private struct DialogText: View {
     private var unindented: [String] {
         let least = lines.filter { !$0.isEmpty }.map { $0.prefix { $0 == " " }.count }.min() ?? 0
         return lines.map { String($0.dropFirst(least)) }
+    }
+}
+
+/// As high as its content, but no higher than this or than there is room. A frame with a maximum
+/// would take all of it even for one line.
+private struct AtMost: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(limited(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+
+    private func limited(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width, height: min(proposal.height ?? height, height))
     }
 }
