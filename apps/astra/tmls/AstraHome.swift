@@ -13,44 +13,41 @@ struct AstraRail: View {
     }
     @State private var filter = Filter.all
     @State private var hold = ListHold()
-    @State private var snapshot: [SessionID]?
+    @State private var snapshot: Overview?
 
-    private var visible: [SessionID] {
-        app.sessions.filter { session in
+    private func visible(_ overview: Overview) -> [Overview.Entry] {
+        overview.entries.filter { session in
             (filter != .waiting || session.row.state == .waiting) &&
             (filter != .drafts || !session.draft.isEmpty) &&
             (search.isEmpty || session.row.name.localizedCaseInsensitiveContains(search)
              || session.hostLabel.localizedCaseInsensitiveContains(search))
-        }.map(\.id).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }.sorted { $0.row.name.localizedStandardCompare($1.row.name) == .orderedAscending }
     }
 
     var body: some View {
-        let ids = snapshot ?? visible
+        let overview = snapshot ?? Overview(app)
+        let rows = visible(overview)
         List {
             Button { window.showToday() } label: {
                 Label("Inbox", systemImage: "tray.full")
                     .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .badge(app.waiting.count)
+            .badge(overview.waiting.count)
             .accessibilityIdentifier("today")
             Picker("Show sessions", selection: $filter) {
                 ForEach(Filter.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("sessionFilter")
-            ForEach(app.hosts) { host in
+            ForEach(overview.hosts) { host in
                 Section(host.label) {
                     if host.problem != nil { HostProblemRow(host: host) }
-                    ForEach(ids.filter { $0.host == host.id }, id: \.self) { id in
-                        if let session = app.session(id) {
-                            row(session)
-                        } else {
-                            Text("Ended").frame(minHeight: 48)
-                        }
+                    ForEach(rows.filter { $0.id.host == host.id }) { session in
+                        row(session)
                     }
                 }
             }
-            if ids.isEmpty && !app.hosts.isEmpty {
+            if rows.isEmpty && !overview.hosts.isEmpty {
                 Text(filter == .drafts ? "No saved drafts" : "No matching sessions")
                     .foregroundStyle(.secondary)
             }
@@ -61,16 +58,13 @@ struct AstraRail: View {
         .toolbar {
             Button("Hosts", systemImage: "server.rack") { window.showsHosts = true }
         }
-        .gesture(TouchWatch { hold.touch($0) })
-        .onHover { hold.hover($0) }
-        .onChange(of: hold.holds) { _, active in snapshot = active ? visible : nil }
-        .onChange(of: search) { _, _ in snapshot = nil }
-        .onChange(of: filter) { _, _ in snapshot = nil }
+        .holdOverview(overview, snapshot: $snapshot, hold: hold)
         .refreshable { app.refresh() }
     }
 
-    private func row(_ session: SessionModel) -> some View {
+    private func row(_ session: Overview.Entry) -> some View {
         Button {
+            guard let session = session.resolve(in: app) else { return }
             if filter != .all && session.hasChat { window.show(.chat, of: session) }
             window.open = session.id
             window.compactColumn = .detail
@@ -104,6 +98,7 @@ struct AstraRail: View {
         .contextMenu {
             if multi {
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {
+                    guard session.resolve(in: app) != nil else { return }
                     openWindow(id: "main", value: session.id)
                 }
             }
@@ -115,18 +110,15 @@ struct AstraHome: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @State private var hold = ListHold()
-    @State private var held: [SessionID]?
+    @State private var held: Overview?
     @State private var expanded = false
 
-    private var queue: [SessionID] {
-        app.waiting.sorted { ($0.row.quiet ?? 0) > ($1.row.quiet ?? 0) }.map(\.id)
-    }
-
     var body: some View {
-        let ids = held ?? queue
+        let overview = held ?? Overview(app)
+        let queue = overview.waiting
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if app.hosts.isEmpty {
+                if overview.hosts.isEmpty {
                     ContentUnavailableView {
                         Label("Connect a computer", systemImage: "laptopcomputer")
                     } description: {
@@ -135,38 +127,36 @@ struct AstraHome: View {
                         Button("Add a host") { window.showsHosts = true }.buttonStyle(.glassProminent)
                     }
                 } else {
-                    if ids.isEmpty {
-                        Label(app.hosts.allSatisfy { $0.state == .online } ? "All caught up" : "Checking sessions",
-                              systemImage: app.hosts.allSatisfy { $0.state == .online } ? "checkmark.circle" : "antenna.radiowaves.left.and.right")
+                    if queue.isEmpty {
+                        Label(overview.hosts.allSatisfy { $0.online } ? "All caught up" : "Checking sessions",
+                              systemImage: overview.hosts.allSatisfy { $0.online } ? "checkmark.circle" : "antenna.radiowaves.left.and.right")
                             .font(.title.bold())
                     } else {
                         HStack {
-                            Text("\(ids.count) waiting for you").font(.title2.bold())
+                            Text("\(queue.count) waiting for you").font(.title2.bold())
                             Spacer()
                             Text("Oldest first").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-                    ForEach(app.hosts.filter { $0.problem != nil }) { host in HostProblemRow(host: host) }
-                    ForEach(Array(ids.prefix(expanded ? ids.count : 3)), id: \.self) { id in
-                        if let session = app.session(id), session.row.state == .waiting {
-                            request(session, first: id == ids.first)
-                        } else {
-                            Text("No longer waiting").foregroundStyle(.secondary)
-                        }
+                    ForEach(overview.hosts.filter { $0.problem != nil }) { host in HostProblemRow(host: host) }
+                    ForEach(Array(queue.prefix(expanded ? queue.count : 3))) { session in
+                        request(session, first: session.id == queue.first?.id)
                     }
-                    if ids.count > 3 {
-                        Button(expanded ? "Show fewer" : "Show \(ids.count - 3) more") {
+                    if queue.count > 3 {
+                        Button(expanded ? "Show fewer" : "Show \(queue.count - 3) more") {
                             withAnimation(.smooth(duration: 0.22)) { expanded.toggle() }
                         }
                     }
-                    ForEach(app.hosts.filter { $0.address.dayFolder != nil }) { host in
+                    ForEach(overview.hosts.filter { $0.hasDay }) { host in
                         DayBrief(host: host)
                     }
-                    let running = app.sessions.filter { $0.row.state == .running }
+                    let running = overview.entries.filter { $0.row.state == .running }
                     if !running.isEmpty {
                         DisclosureGroup("\(running.count) running") {
                             ForEach(running) { session in
-                                Button("\(session.row.name) · \(session.hostLabel)") { window.open = session.id }
+                                Button("\(session.row.name) · \(session.hostLabel)") {
+                                    if session.resolve(in: app)?.row.state == .running { window.open = session.id }
+                                }
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             }
                         }
@@ -178,17 +168,16 @@ struct AstraHome: View {
         }
         .navigationTitle("Inbox")
         .navigationBarTitleDisplayMode(.inline)
-        .gesture(TouchWatch { hold.touch($0) })
-        .onHover { hold.hover($0) }
-        .onChange(of: hold.holds) { _, active in held = active ? queue : nil }
+        .holdOverview(overview, snapshot: $held, hold: hold)
         .refreshable {
             app.refresh()
             for host in app.hosts { await host.readDay() }
         }
     }
 
-    private func request(_ session: SessionModel, first: Bool) -> some View {
+    private func request(_ session: Overview.Entry, first: Bool) -> some View {
         Button {
+            guard let session = session.resolve(in: app), session.row.state == .waiting else { return }
             if session.hasChat { window.show(.chat, of: session) }
             window.open = session.id
         } label: {
@@ -239,7 +228,7 @@ struct AstraHome: View {
 }
 
 private struct WaitTime: View {
-    let session: SessionModel
+    let session: Overview.Entry
     var body: some View {
         if let seconds = session.row.quiet {
             Group {
@@ -255,7 +244,7 @@ private struct WaitTime: View {
 }
 
 private struct DayBrief: View {
-    let host: HostModel
+    let host: Overview.Host
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Divider()
@@ -267,9 +256,9 @@ private struct DayBrief: View {
                 BriefSection(title: "Results", block: day.results)
             }
         }
-        .task(id: "\(host.state == .online) \(host.address.dayFolder ?? "")") {
-            while !Task.isCancelled && host.state == .online {
-                await host.readDay()
+        .task(id: "\(host.model.state == .online) \(host.model.address.dayFolder ?? "")") {
+            while !Task.isCancelled && host.model.state == .online {
+                await host.model.readDay()
                 try? await Task.sleep(for: .seconds(60))
             }
         }
@@ -349,17 +338,34 @@ extension SessionModel {
 }
 
 struct HostProblemRow: View {
-    let host: HostModel
+    let host: Overview.Host
 
     var body: some View {
         if let problem = host.problem {
             DisclosureGroup {
                 Text(problem.detail).textSelection(.enabled)
-                Button("Try again") { host.refresh() }
+                Button("Try again") { host.model.refresh() }
             } label: {
                 Label("\(host.label) · \(problem.title)", systemImage: "wifi.exclamationmark")
                     .font(.subheadline)
             }
+        }
+    }
+}
+
+extension View {
+    /// Take the snapshot from the rendered view immediately, before new model data arrives.
+    @MainActor func holdOverview(_ rendered: Overview, snapshot: Binding<Overview?>, hold: ListHold) -> some View {
+        gesture(TouchWatch { down in
+            if down && snapshot.wrappedValue == nil { snapshot.wrappedValue = rendered }
+            hold.touch(down)
+        })
+        .onHover { inside in
+            if inside && snapshot.wrappedValue == nil { snapshot.wrappedValue = rendered }
+            hold.hover(inside)
+        }
+        .onChange(of: hold.holds) { _, active in
+            if !active { snapshot.wrappedValue = nil }
         }
     }
 }

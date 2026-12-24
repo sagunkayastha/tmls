@@ -4,6 +4,8 @@ import SwiftUI
 struct AstraReview: View {
     let session: SessionModel
     let snapshot: ReviewSnapshot
+    @State private var exposure = CommandExposure()
+    @Namespace private var viewport
     private var dialog: Dialog { snapshot.dialog }
     @Environment(\.dismiss) private var dismiss
 
@@ -12,46 +14,54 @@ struct AstraReview: View {
     private var verticalAnswers: Bool { typeSize.isAccessibilitySize || widthClass == .compact }
 
     private func answer(_ number: UInt32?) {
-        guard session.answering == .no, snapshot.availability(in: session) == .ready else { return }
-        session.answer(dialog, number: number)
+        snapshot.answer(number, in: session, exposure: exposure)
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Label("\(session.row.name) · \(session.hostLabel)", systemImage: "arrow.turn.up.right")
-                        .font(.headline).foregroundStyle(.secondary)
-                    Text(dialog.question).font(.title.bold())
-                    if let prompt = snapshot.prompt {
-                        DisclosureGroup("Your last prompt") {
-                            Text(prompt).textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 10)
+            GeometryReader { bounds in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Label("\(session.row.name) · \(session.hostLabel)", systemImage: "arrow.turn.up.right")
+                            .font(.headline).foregroundStyle(.secondary)
+                        Text(dialog.question).font(.title.bold())
+                        if let prompt = snapshot.prompt {
+                            DisclosureGroup("Your last prompt") {
+                                Text(prompt).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 10)
+                            }
+                            .tint(.indigo)
                         }
-                        .tint(.indigo)
+                        Divider()
+                        HStack(alignment: .firstTextBaseline) {
+                            Label(dialog.title, systemImage: "doc.text.magnifyingglass").font(.headline)
+                            Spacer()
+                            Text(dialog.lines.count == 1 ? "1 line" : "\(dialog.lines.count) lines")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        Text(verbatim: snapshot.command)
+                            .lineLimit(nil)
+                            .font(.body.monospaced()).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+                            .onGeometryChange(for: CGRect.self) { proxy in
+                                proxy.frame(in: .named(viewport))
+                            } action: { frame in
+                                exposure.observe(frame, viewport: bounds.size)
+                            }
+                            .padding(16)
+                            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
+                            .accessibilityIdentifier("dialogText")
+                        // Answers scroll with the text, so a long command comes first.
+                        controls
+                        Text("The session is checked again before your answer is sent.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    Divider()
-                    HStack(alignment: .firstTextBaseline) {
-                        Label(dialog.title, systemImage: "doc.text.magnifyingglass").font(.headline)
-                        Spacer()
-                        Text(dialog.lines.count == 1 ? "1 line" : "\(dialog.lines.count) lines")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                    Text(snapshot.command)
-                        .font(.body.monospaced()).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-                        .padding(16)
-                        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
-                        .accessibilityIdentifier("dialogText")
-                    // Answers scroll with the text, so a long command comes first.
-                    controls
-                    Text("The session is checked again before your answer is sent.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    .padding(24)
+                    .frame(maxWidth: 680, alignment: .leading)
                 }
-                .padding(24)
-                .frame(maxWidth: 680, alignment: .leading)
+                .coordinateSpace(name: viewport)
             }
             .navigationTitle("Review")
             .navigationBarTitleDisplayMode(.inline)
@@ -85,6 +95,10 @@ struct AstraReview: View {
                 Text("Disconnected. Wait for the host before reviewing.")
             case .unreadable:
                 Text("Open the terminal to check this request.")
+            case .ready where !exposure.complete:
+                Label("Scroll through the full request to see the answers", systemImage: "arrow.up.and.down")
+                    .font(.callout).frame(minHeight: 50)
+                    .accessibilityIdentifier("readFullCommand")
             case .ready:
                 let layout = verticalAnswers ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 18))
                 layout {

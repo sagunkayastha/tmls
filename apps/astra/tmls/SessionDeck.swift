@@ -9,55 +9,30 @@ struct SessionDeck: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hold = ListHold()
-    @State private var frozen: [SessionID]?
+    @State private var frozen: Overview?
     @Binding var selected: SessionID?
-    @State private var pinned: SessionID?
-
-    private var tiles: [SessionID] {
-        app.hosts.flatMap { host in
-            host.sessions.map(\.id).sorted { $0.name < $1.name }
-        }
-    }
-
-    private var oldest: SessionID? {
-        app.waiting.max { ($0.row.quiet ?? 0) < ($1.row.quiet ?? 0) }?.id
-    }
-
-    private var current: SessionID? {
-        if focus, let selected, app.session(selected)?.row.state == .waiting { return selected }
-        return oldest
-    }
 
     var body: some View {
-        let ids = frozen ?? tiles
-        let lead = frozen == nil ? current : pinned
+        let overview = frozen ?? Overview(app)
+        let lead = (focus ? overview.waiting.first { $0.id == selected } : nil) ?? overview.waiting.first
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if let session = app.session(lead), session.row.state == .waiting {
-                    request(session)
-                } else if frozen != nil && lead != nil {
-                    Label("This request has ended", systemImage: "checkmark.circle")
-                        .font(.title2.bold())
+                if let lead {
+                    request(lead, next: overview.next(after: lead.id))
                 } else {
-                    Label(app.hosts.allSatisfy { $0.state == .online }
+                    Label(overview.hosts.allSatisfy { $0.online }
                           ? "Nothing waiting" : "Waiting for a connection",
                           systemImage: "tray")
                         .font(.title2.bold())
                 }
-                ForEach(app.hosts.filter { $0.problem != nil }) { host in
+                ForEach(overview.hosts.filter { $0.problem != nil }) { host in
                     HostProblemRow(host: host)
                 }
                 if !focus {
                     Text("All sessions").font(.headline).foregroundStyle(.secondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 300 : 238),
                                                  spacing: 16)], spacing: 16) {
-                        ForEach(ids, id: \.self) { id in
-                            if let session = app.session(id) {
-                                tile(session)
-                            } else {
-                                Text("Ended").frame(minHeight: 152)
-                            }
-                        }
+                        ForEach(overview.tiles) { session in tile(session) }
                     }
                 }
             }
@@ -67,25 +42,21 @@ struct SessionDeck: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(focus ? "Focus" : "Board")
-        .navigationSubtitle("\(app.waiting.count) waiting")
+        .navigationSubtitle("\(overview.waiting.count) waiting")
         .refreshable { app.refresh() }
-        .onChange(of: current, initial: true) { _, id in
+        .onChange(of: lead?.id, initial: true) { _, id in
             if focus { selected = id }
         }
-        .gesture(TouchWatch { hold.touch($0) })
-        .onHover { hold.hover($0) }
-        .onChange(of: hold.holds) { _, active in
-            frozen = active ? tiles : nil
-            pinned = active ? current : nil
-        }
+        .holdOverview(overview, snapshot: $frozen, hold: hold)
     }
 
-    private func review(_ session: SessionModel) {
+    private func review(_ entry: Overview.Entry) {
+        guard let session = entry.resolve(in: app), session.row.state == .waiting else { return }
         if session.hasChat { window.show(.chat, of: session) }
         window.open = session.id
     }
 
-    private func request(_ session: SessionModel) -> some View {
+    private func request(_ session: Overview.Entry, next: Overview.Entry?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Label("\(session.row.name) · \(session.hostLabel)", systemImage: session.railIcon)
@@ -104,12 +75,11 @@ struct SessionDeck: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier("reviewQuestion")
-            if focus, let next = app.nextQuestion(after: session.id) {
+            if focus, let next {
                 Button("Skip to next question", systemImage: "forward.end") {
                     // A deliberate skip overrides the pointer hold, even on a trackpad.
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
                         selected = next.id
-                        if frozen != nil { pinned = next.id }
                     }
                 }
                 .buttonStyle(.glass)
@@ -121,10 +91,10 @@ struct SessionDeck: View {
         .background(Color.indigo.opacity(0.09), in: .rect(cornerRadius: 28))
     }
 
-    private func tile(_ session: SessionModel) -> some View {
+    private func tile(_ session: Overview.Entry) -> some View {
         Button {
             if session.row.state == .waiting { review(session) }
-            else { window.open = session.id }
+            else if session.resolve(in: app) != nil { window.open = session.id }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {

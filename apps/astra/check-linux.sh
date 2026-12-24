@@ -25,12 +25,24 @@ sed -n '/^extension SessionModel {/,/^}/p' astra/tmls/AstraHome.swift
 sed -n '/^extension SessionState {/,/^}/p' ipad/tmls/Views/StatusMark.swift
 sed -n '/^enum MarkdownBlock:/,$p' ipad/tmls/Views/MarkdownView.swift
 } | swiftc -whole-module-optimization -typecheck "${flags[@]}" -I astra/MobileCoreFFI \
-      "$bindings" "$models"/{AppModel,HostModel,SessionModel}.swift astra/tmls/ReviewSnapshot.swift -
+      "$bindings" "$models"/{AppModel,HostModel,SessionModel}.swift astra/tmls/ReviewSnapshot.swift astra/tmls/Overview.swift -
 echo "Checked models, bindings, layout enum, session labels, review logic and Markdown parser"
 
 # The interpreter needs only the value types, without the Rust link symbols.
 {
   sed -n '/^public struct Choice:/,/^}/p; /^public struct Dialog:/,/^}/p; /^public enum Asking:/,/^}/p' "$bindings"
-  sed '/^extension ReviewSnapshot/,$d' astra/tmls/ReviewSnapshot.swift
+  sed '/^extension ReviewSnapshot/,/^}/d' astra/tmls/ReviewSnapshot.swift
   cat astra/checks/ReviewChecks.swift
+} | swift -swift-version 5 -
+
+# Exercise the actual queue and touch hold against an in-memory transport.
+{
+  echo 'import Foundation'
+  echo 'import Observation'
+  sed -nE '/^public (enum|struct) (Choice|Dialog|Asking|Answer|Answered|ChatItem|ChatKind|CloseReason|HostState|Look|SessionRow|SessionState|Home|HomeItem|HomeBlock|Login|Target):/,/^}/p; /^enum ActError:/,/^}/p' "$bindings"
+  cat "$models/SessionModel.swift" astra/tmls/{Overview,ReviewSnapshot}.swift
+  sed -n '/^@MainActor @Observable/,/^}/p' "$views/StillList.swift"
+  sed -n '/^extension SessionState {/,/^}/p' "$views/StatusMark.swift"
+  sed -n '/^extension SessionModel {/,/^}/p' astra/tmls/AstraHome.swift
+  cat astra/checks/InteractionChecks.swift
 } | swift -swift-version 5 -

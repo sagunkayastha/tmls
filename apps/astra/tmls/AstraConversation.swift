@@ -267,7 +267,11 @@ private struct DeliveryLine: View {
             if message.state != .sending {
                 Menu("Message options", systemImage: "ellipsis.circle") {
                     if message.state == .queued {
-                        Button("Edit") { session.edit(message.id) }
+                        Button("Edit") {
+                            // A queued item may have started sending while its menu was open.
+                            guard session.outgoing.contains(where: { $0.id == message.id && $0.state == .queued }) else { return }
+                            session.edit(message.id)
+                        }
                     }
                     Button("Dismiss") { session.remove(message.id) }
                 }.labelStyle(.iconOnly)
