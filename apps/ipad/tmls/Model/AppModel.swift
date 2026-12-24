@@ -9,15 +9,66 @@ final class AppModel {
     private(set) var publicKey: String?
     private(set) var keyProblem: String?
     let log = AppLog()
+    /// The session whose chat the app opens with
+    private(set) var main: SessionID?
+    /// The two halves of the overview
+    let groups: [GroupModel]
 
+    @ObservationIgnored private var active = true
     @ObservationIgnored private var privateKey: String?
     @ObservationIgnored private var hostKeys: [String: String]
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     init() {
         hostKeys = defaults.dictionary(forKey: "hostKeys") as? [String: String] ?? [:]
+        let start = defaults.data(forKey: "start").flatMap { try? JSONDecoder().decode(Start.self, from: $0) }
+        main = start?.main
+        // Until the user says otherwise all sessions are in the first half
+        let all = GroupSettings(name: "Sessions", sessions: "*")
+        groups = [0, 1].map { at in
+            let saved = start?.groups ?? [all]
+            return GroupModel(id: at, settings: at < saved.count ? saved[at] : GroupSettings())
+        }
         loadKey()
         for address in savedAddresses() { add(address) }
+        // Also while a chat is open: its bar shows how much waits
+        Task { [weak self] in
+            while let self {
+                readGroups()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    // MARK: start and overview
+
+    private struct Start: Codable {
+        var main: SessionID?
+        var groups: [GroupSettings]
+    }
+
+    func saveStart(main: SessionID?, groups settings: [GroupSettings]) {
+        self.main = main
+        for (group, new) in zip(groups, settings) where group.settings != new { group.settings = new }
+        defaults.set(try? JSONEncoder().encode(Start(main: main, groups: settings)), forKey: "start")
+        readGroups()
+    }
+
+    func readGroups() {
+        guard active else { return }
+        for group in groups { Task { await group.read(self) } }
+    }
+
+    /// The first half that names the session
+    func group(of session: SessionModel) -> GroupModel? { groups.first { $0.has(session.row.name) } }
+
+    /// Waiting sessions that are in neither half
+    var waitingElsewhere: [SessionModel] { waiting.filter { group(of: $0) == nil } }
+
+    /// How much waits for the user, without what is open in front of them
+    func waitingCount(besides open: SessionID?) -> Int {
+        groups.flatMap { $0.lines(.waiting, self) }.count { $0.session == nil || $0.session != open }
+            + waitingElsewhere.count { $0.id != open }
     }
 
     // MARK: key
@@ -95,6 +146,8 @@ final class AppModel {
         log.add(key == nil ? "saved host key forgotten" : "host key accepted by the user")
     }
 
+    func host(_ id: UUID) -> HostModel? { hosts.first { $0.id == id } }
+
     // MARK: sessions
 
     var sessions: [SessionModel] { hosts.flatMap(\.sessions) }
@@ -102,6 +155,12 @@ final class AppModel {
     func session(_ id: SessionID?) -> SessionModel? {
         guard let id else { return nil }
         return hosts.first { $0.id == id.host }?.sessions.first { $0.id == id }
+    }
+
+    /// By its name alone, first on `host`
+    func session(named name: String, near host: UUID?) -> SessionModel? {
+        let found = sessions.filter { $0.row.name == name }
+        return found.first { $0.id.host == host } ?? found.first
     }
 
     /// The sessions that wait for the user, in the order of the list
@@ -122,11 +181,14 @@ final class AppModel {
     }
 
     func setActive(_ active: Bool) {
+        self.active = active
         log.add(active ? "app in front" : "app left")
         for host in hosts { host.setActive(active) }
+        readGroups()
     }
 
     func refresh() {
+        readGroups()
         for host in hosts { host.refresh() }
     }
 }

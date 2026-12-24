@@ -1,8 +1,15 @@
+import GameController
 import SwiftUI
+
+extension EnvironmentValues {
+    @Entry var startsWriting = false
+}
 
 /// The chat, the question if there is one, and the message box
 struct ChatPane: View {
     let session: SessionModel
+    /// A keyboard writes into the message box without a tap first
+    @Environment(\.startsWriting) private var startsWriting
     @Environment(WindowModel.self) private var window
     @FocusState private var writing: Bool
 
@@ -57,6 +64,14 @@ struct ChatPane: View {
             .animation(.smooth, value: session.asking)
             .animation(.smooth, value: session.answering)
             .animation(.smooth, value: session.outgoing)
+        }
+        // Only with a real keyboard: the screen's own would cover half of the chat
+        .task {
+            // It is found a moment after the app has started
+            for _ in 0..<10 where startsWriting && !writing {
+                if GCKeyboard.coalesced != nil { writing = true }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
         }
         .task(id: session.row.chat) { await session.followChat() }
     }

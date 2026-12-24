@@ -181,22 +181,19 @@ fn only_the_user_can_accept_a_host() {
 }
 
 #[test]
-fn reads_the_day_from_a_folder() {
+fn reads_the_files_of_a_group() {
     let host = Host::new();
-    let day = host.dir.join("home/my day");
-    std::fs::create_dir_all(&day).unwrap();
-    let needs = r#"{"schema": 1, "data": {"items": [{"from": "blog", "text": "Publish the draft?"}]}}"#;
-    std::fs::write(day.join("needs.json"), needs).unwrap();
+    let folder = host.dir.join("home/my group");
+    std::fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    write("waiting.json", r#"{"schema": 1, "data": {"items": [{"title": "Publish the draft?"}]}}"#);
+    write("results.json", r#"{"schema": 1, "data": {"items": [{"title": "Map"}, {"title": "Table"}]}}"#);
     let (link, app) = start(&host);
     app.wait("list", |t| t.states.contains(&HostState::Online).then_some(()));
-    let home = now(link.home("~/my day".into())).unwrap();
-    assert_eq!(home.needs.items[0].title, "Publish the draft?");
-    assert_eq!(home.failed.problem.as_deref(), Some("A file with timers is not in the folder"));
-    let machine = r#"{"schema": 1, "data": {"timers": [{"name": "copy", "ok": false}]}}"#;
-    std::fs::write(day.join("some machine.json"), machine).unwrap();
-    let home = now(link.home("~/my day".into())).unwrap();
-    assert_eq!((home.failed.items.len(), home.failed.problem, home.needs.items.len()), (1, None, 1));
-    // No such folder: said, not an empty day
-    assert!(now(link.home("/no/such".into())).unwrap().needs.problem.is_some());
-    assert_eq!(now(link.home(" ".into())), Err(ActError::BadInput));
+    let files = now(link.group_files("~/my group".into())).unwrap();
+    assert_eq!((files.waiting.items[0].title.as_str(), files.results.items.len()), ("Publish the draft?", 2));
+    assert_eq!((files.running.problem.as_deref(), files.failed.items.len()), (Some("no file"), 0));
+    // No such folder: said, not an empty group
+    assert!(now(link.group_files("/no/such".into())).unwrap().waiting.problem.is_some());
+    assert_eq!(now(link.group_files(" ".into())), Err(ActError::BadInput));
 }

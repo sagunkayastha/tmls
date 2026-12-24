@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Look A: the list beside the open session
 struct SplitLook: View {
-    @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
 
     var body: some View {
@@ -12,18 +11,14 @@ struct SplitLook: View {
                 .navigationSplitViewColumnWidth(min: 280, ideal: 330, max: 420)
         } detail: {
             NavigationStack {
-                if let session = app.session(window.open) {
-                    SessionDetail(session: session).id(session.id)
-                } else {
-                    TodayView()
-                }
+                DetailView()
             }
         }
     }
 }
 
 private enum Place: Hashable {
-    case today
+    case overview
     case session(SessionID)
 }
 
@@ -40,9 +35,9 @@ struct SessionList: View {
     var body: some View {
         let rows = held ?? current
         List(selection: place) {
-            Label("Today", systemImage: "sun.max")
-                .tag(Place.today)
-                .accessibilityIdentifier("today")
+            Label("Overview", systemImage: "rectangle.split.2x1")
+                .tag(Place.overview)
+                .accessibilityIdentifier("overviewRow")
             ForEach(app.hosts.filter { rows.problems.contains($0.id) }) { host in
                 HostProblemRow(host: host)
             }
@@ -96,11 +91,11 @@ struct SessionList: View {
     /// In one column nothing is chosen while the list itself is in front
     private var place: Binding<Place?> {
         Binding {
-            if let open = window.open { .session(open) } else { width == .compact ? nil : .today }
+            if let open = window.open { .session(open) } else { width == .compact ? nil : .overview }
         } set: { place in
             switch place {
             case let .session(id): window.open = id
-            case .today: window.showToday()
+            case .overview: window.showOverview()
             case nil: window.open = nil
             }
         }

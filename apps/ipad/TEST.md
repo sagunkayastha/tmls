@@ -23,10 +23,12 @@ question about the folder in the terminal first.
 - [ ] A session that starts to wait, or ends its turn, moves within about 5 seconds
 - [ ] Touch and hold a session: Open in New Window
 
-## Today
-- [ ] Hosts > a host > Day folder: the folder with needs.json and night.json. Today shows them beside the list
-- [ ] The list's first row, or Cmd-0, leads back to Today from a session
-- [ ] A part that is old says so in bold; at most three entries, the others behind "more"
+## Start and overview
+- [ ] Hosts > Start and overview: main session, and for each half a name, its sessions and a folder. After the next start the app is in the main session's chat; a keyboard writes there without a tap
+- [ ] A swipe, the last button in the bar and Cmd-0 each lead to the overview and back. Swiping up and down in the chat does not turn the page
+- [ ] The two halves have the same size, side by side or, upright, one above the other; at most three lines in a part, the others behind "more"
+- [ ] A line about a session opens it. A part that is old, or has no file, says so
+- [ ] While the chat is open the button to the overview shows how much waits, and nothing moves by itself
 - [ ] Hosts > a host > Second address: with Wi-Fi off, or away from home, the host still connects
 - [ ] A message written while the host is away waits, is still there after the app was closed, and goes out once
 - [ ] A host that was saved before this build is still there after the update

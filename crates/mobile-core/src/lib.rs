@@ -15,7 +15,7 @@ mod session;
 
 pub use chat::{ChatItem, ChatKind};
 pub use dialog::{Asking, Choice, Dialog};
-pub use home::{Home, HomeBlock, HomeItem};
+pub use home::{FileBlock, FileItem, GroupFiles};
 pub use link::{ActError, Answer, Answered, Chat, HostLink, HostListener, HostState, Look, SessionRow, SessionState};
 pub use session::Session;
 

@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Beside the list while no session is open: what waits for the user first, then their day
-struct TodayView: View {
+/// The second start page: two halves of the same size, each a group of sessions with its files
+struct OverviewView: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
+    @State private var wide = true
 
     var body: some View {
         if app.hosts.isEmpty {
@@ -15,194 +16,170 @@ struct TodayView: View {
                 Button("Add a host") { window.showsHosts = true }.buttonStyle(.glassProminent)
             }
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    WaitingCard()
-                    ForEach(app.hosts.filter { $0.address.dayFolder != nil }) { host in
-                        DayOfHost(host: host)
+            let halves = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 16))
+            VStack(alignment: .leading, spacing: 10) {
+                // Times such as "16 min" go on
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    halves {
+                        ForEach(app.groups) { HalfView(group: $0, columns: wide ? 1 : 2) }
                     }
                 }
-                .frame(maxWidth: 820)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-            }
-            .background(Color(.systemGroupedBackground))
-            .refreshable {
-                app.refresh()
-                await readDays()
-            }
-            .navigationTitle(Text(.now, format: .dateTime.weekday(.wide)))
-            .navigationSubtitle(connection)
-            .navigationBarTitleDisplayMode(.large)
-            // Again when a host comes back or gets another folder, and every minute
-            .task(id: app.hosts.map { "\($0.state == .online) \($0.address.dayFolder ?? "")" }) {
-                while !Task.isCancelled {
-                    await readDays()
-                    try? await Task.sleep(for: .seconds(60))
+                ForEach(app.waitingElsewhere.prefix(1)) { session in
+                    let more = app.waitingElsewhere.count - 1
+                    Button { withAnimation(.smooth) { window.open = session.id } } label: {
+                        Label {
+                            Text("\(session.row.name) waits for you too, in neither half" + (more > 0 ? ", and \(more) more" : ""))
+                        } icon: { StatusMark(state: .waiting) }
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("elsewhere")
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { wide = $0 }
+            .background { Color(.systemGroupedBackground).ignoresSafeArea() }
         }
-    }
-
-    private func readDays() async {
-        for host in app.hosts { await host.readDay() }
-    }
-
-    private var connection: String {
-        let away = app.hosts.filter { $0.state != .online }.map(\.label)
-        return away.isEmpty ? "Connected" : "Not connected: \(away.joined(separator: ", "))"
     }
 }
 
-/// The session that has waited longest, or that none does
-private struct WaitingCard: View {
+private struct HalfView: View {
+    let group: GroupModel
+    let columns: Int
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let waiting = app.waiting.sorted { ($0.row.quiet ?? 0) > ($1.row.quiet ?? 0) }
-        if let first = waiting.first {
-            let layout = size.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(spacing: 16))
-            layout {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label {
-                        Text(waiting.count == 1 ? "Waits for you" : "\(waiting.count) wait for you")
-                    } icon: {
-                        Image(systemName: "questionmark.circle.fill")
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .orange)
-                    }
-                    .font(.headline)
-                    Text("\(first.row.name) on \(first.hostLabel)").font(.title3.weight(.semibold))
-                    Text(first.summary).lineLimit(2)
-                    if let quiet = first.row.quiet, quiet >= 60 {
-                        Text("For \(Duration.seconds(quiet).formatted(.units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1)))")
+        let lines = GroupPart.allCases.map { ($0, group.lines($0, app)) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(group.name).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    if let problem = group.problem {
+                        Text(problem + (group.files == nil ? "" : " What its files said last is still here."))
                             .font(.footnote)
                     }
+                    if !group.settings.isEmpty, group.problem == nil, lines.allSatisfy(\.1.isEmpty) {
+                        Text("Nothing here now").font(.subheadline).foregroundStyle(.secondary)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Button("Open") { withAnimation(.smooth) { window.open = first.id } }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("openWaiting")
+                if group.settings.isEmpty {
+                    Text("Choose its sessions and its folder.").foregroundStyle(.secondary)
+                    Button("Set up") { window.showsHosts = true }.buttonStyle(.bordered)
+                } else if columns == 2, !size.isAccessibilitySize {
+                    HStack(alignment: .top, spacing: 20) {
+                        parts(Array(lines.prefix(2)))
+                        parts(Array(lines.suffix(2)))
+                    }
+                } else {
+                    parts(lines)
+                }
             }
             .padding(18)
-            .background(.orange.opacity(0.14), in: .rect(cornerRadius: 22))
-            .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.orange.opacity(0.5)) }
-        } else if app.hosts.contains(where: { $0.state == .online }) {
-            Card { Label("No session waits for you", systemImage: "checkmark.circle").foregroundStyle(.secondary) }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .refreshable { app.refresh() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("half \(group.id + 1)")
+    }
+
+    private func parts(_ parts: [(GroupPart, [GroupLine])]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(parts, id: \.0) { part, lines in
+                PartView(part: part, lines: lines, block: group.files.map { part.block(in: $0) })
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The files of one host. A part without entries is one quiet line, never an empty card.
-private struct DayOfHost: View {
-    let host: HostModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let problem = host.dayProblem {
-                Label("Could not read today from \(host.label): \(problem)", systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            if let day = host.day {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        needs(day).frame(minWidth: 300)
-                        results(day).frame(minWidth: 300)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    VStack(alignment: .leading, spacing: 16) {
-                        needs(day)
-                        results(day)
-                    }
-                }
-                BlockCard(title: "Failed", none: "Nothing failed", block: day.failed, bad: true)
-            } else if host.dayProblem == nil, host.state == .online {
-                ProgressView().frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func needs(_ day: Home) -> some View { BlockCard(title: "From your projects", none: "Your projects need nothing", block: day.needs) }
-    private func results(_ day: Home) -> some View { BlockCard(title: "New results", none: "No new results", block: day.results) }
-}
-
-private struct BlockCard: View {
-    let title: String
-    let none: String
-    let block: HomeBlock
-    var bad = false
+/// At most three lines, then "n more"
+private struct PartView: View {
+    let part: GroupPart
+    let lines: [GroupLine]
+    let block: FileBlock?
     @State private var all = false
-    /// More at once is a pile, not a day
     private static let few = 3
 
     var body: some View {
-        Card {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.headline)
+                Text(part.title).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                age
+                if lines.isEmpty { Text("Nothing").font(.subheadline).foregroundStyle(.secondary) }
             }
-            if let problem = block.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary)
-            } else if block.items.isEmpty {
-                Text(none).foregroundStyle(.secondary)
-            }
-            ForEach(Array(block.items.prefix(all ? block.items.count : Self.few).enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if bad { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red) }
-                        Text(item.title).fontWeight(.medium)
-                    }
-                    if let detail = item.detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
-                    if let due = item.due { Text("Due \(Self.words(for: due))").font(.subheadline).foregroundStyle(.secondary) }
-                    if let label = item.label { Text(label).font(.footnote).foregroundStyle(.secondary) }
-                }
-                .lineLimit(all ? nil : 3)
-                .accessibilityElement(children: .combine)
-            }
-            if block.items.count > Self.few {
-                Button(all ? "Show less" : "\(block.items.count - Self.few) more") { withAnimation(.smooth) { all.toggle() } }
-                    .font(.footnote)
+            if let note { Text(note).font(.footnote.weight(.semibold)) }
+            ForEach(all ? lines : Array(lines.prefix(Self.few))) { LineView(part: part, line: $0, open: all) }
+            if lines.count > Self.few {
+                Button(all ? "Show less" : "\(lines.count - Self.few) more") { withAnimation(.smooth) { all.toggle() } }
+                    .font(.subheadline)
+                    .frame(minHeight: 32)
+                    .accessibilityIdentifier("more \(part.title)")
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("day \(title)")
     }
 
-    /// "Jan 4, 2027" for 2027-01-04
-    private static func words(for day: String) -> String {
-        let form = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
-        return (try? form.parse(day)).map { $0.formatted(date: .abbreviated, time: .omitted) } ?? day
-    }
-
-    /// How old it is; what is old may no longer be true
-    @ViewBuilder private var age: some View {
-        if let updated = block.updated.flatMap({ ISO8601DateFormatter().date(from: $0) }), let limit = block.oldAfterMin {
-            TimelineView(.periodic(from: .now, by: 60)) { time in
-                let old = time.date.timeIntervalSince(updated) > Double(limit) * 60
-                let day = Calendar.current.isDateInToday(updated) ? Date.FormatStyle.DateStyle.omitted : .abbreviated
-                Text("\(old ? "Old, from" : "As of") \(updated.formatted(date: day, time: .shortened))")
-                    .font(.footnote)
-                    .fontWeight(old ? .semibold : nil)
-                    .foregroundStyle(old ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-            }
-        }
+    /// Why what stands here may not be true any more
+    private var note: String? {
+        guard let block else { return nil }
+        if let problem = block.problem { return "From the folder: \(problem)" }
+        guard let limit = block.oldAfterMin, let updated = block.updated.flatMap({ ISO8601DateFormatter().date(from: $0) }),
+              Date.now.timeIntervalSince(updated) > Double(limit) * 60 else { return nil }
+        let day = Calendar.current.isDateInToday(updated) ? Date.FormatStyle.DateStyle.omitted : .abbreviated
+        return "Old, from \(updated.formatted(date: day, time: .shortened))"
     }
 }
 
-private struct Card<Content: View>: View {
-    @ViewBuilder let content: Content
+private struct LineView: View {
+    let part: GroupPart
+    let line: GroupLine
+    /// Everything is shown whole
+    let open: Bool
+    @State private var whole = false
+    @Environment(WindowModel.self) private var window
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .padding(18)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+        if let session = line.session {
+            Button { withAnimation(.smooth) { window.open = session } } label: { content.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .hoverEffect()
+        } else {
+            // There is nowhere to go: a tap shows what two lines cut off
+            Button { withAnimation(.smooth) { whole.toggle() } } label: { content.contentShape(.rect) }
+                .buttonStyle(.plain)
+        }
+    }
+
+    private var content: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            StatusMark(state: part.state)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(line.title).fontWeight(.medium)
+                    Spacer(minLength: 8)
+                    if let age { Text(age).font(.footnote).foregroundStyle(.secondary).fixedSize() }
+                }
+                if let detail = line.detail, !detail.isEmpty {
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(open || whole ? nil : 2)
+            .multilineTextAlignment(.leading)
+        }
+        .frame(minHeight: 40)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "16 min"
+    private var age: String? {
+        guard let since = line.since else { return nil }
+        let seconds = max(60, Date.now.timeIntervalSince(since))
+        return Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 1))
     }
 }

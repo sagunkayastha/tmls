@@ -48,15 +48,22 @@ printf '\n\033[38;2;255;140;0mtrue colour\033[0m \033[1mbold\033[0m \033[3mitali
 printf '╭──────────────────────────╮\n│ wide: 漢字かな 한글 ✓ ● ⏺│\n│ next line, same edge?    │\n╰──────────────────────────╯\n'
 PS1='$ ' exec sh
 C
-day=$d/day
-mkdir -p "$day"
+# The files of the two halves; the second half has one old file and two missing ones
 now=$(date +%Y-%m-%dT%H:%M:%S%z | sed -E 's/(..)$/:\1/')
-block() { echo "{\"schema\": 1, \"updated\": \"$2\", \"stale_after_min\": 75, \"error\": null, \"data\": $3}" > "$day/$1.json"; }
-block needs "$now" '{"items": [{"from": "web-shop", "text": "Choose a date format for the invoices", "due": "2027-01-04"},
-  {"from": "blog", "text": "Read the draft about maps"}, {"from": "photo-sort", "text": "Pick two photos for the cover"},
-  {"from": "garden", "text": "Order seeds"}, {"from": "garden", "text": "Put aside", "hold": true}]}'
-block machine "2026-01-02T03:04:05-07:00" '{"services_down": [], "timers": [{"name": "nightly copy", "ok": false, "detail": "The disk was full at 03:10"}, {"name": "clean-up", "ok": true}]}'
-block night "$now" '{"jobs": [{"name": "weather-map", "verdict": "done", "result": ["The map is ready, 4 pictures"]}]}'
+file() { echo "{\"schema\": 1, \"updated\": \"$2\", \"stale_after_min\": 75, \"error\": null, \"data\": {\"items\": [$3]}}" > "$d/$1.json"; }
+half() { mkdir -p "$d/$1"; file "$1/$2" "$3" "$4"; }
+half shop waiting "$now" '{"title": "Choose a date format for the invoices", "from": "web-shop", "since": "2026-01-02T03:04:05-07:00"},
+  {"title": "This one is live too", "session": "api-refactor"}, {"title": "Pick two photos for the cover", "from": "photo-sort"},
+  {"title": "Order seeds", "from": "garden"}'
+half shop running "$now" ''
+half shop failed "$now" '{"title": "nightly copy", "detail": "The disk was full at 03:10"}'
+half shop results "$now" '{"title": "weather-map", "detail": "The map is ready, 4 pictures"}'
+# Ten long ones: 90 characters in a title, 140 in a detail
+long='Compare the two ways to sort the reading list and say which of them the shelf should'
+more='The first sorts by year and puts the unread ones last, the second keeps the order in which they came and marks what was read'
+half side waiting "$now" "$(for i in 0 1 2 3 4 5 6 7 8 9; do [ $i = 0 ] || printf ', '
+  printf '{"title": "%s use %s", "detail": "%s", "from": "book-shelf", "since": "2026-01-0%sT03:04:05-07:00"}' "$long" $i "$more" $((i + 1 > 9 ? 9 : i + 1)); done)"
+half side results "2026-01-02T03:04:05-07:00" '{"title": "Reading list", "detail": "Sorted by year"}'
 claude desk api-refactor ask
 claude desk search-index work
 on desk demo "sh $d/demo.sh"

@@ -34,9 +34,9 @@ struct SessionCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Session") {
-            Button("Today") { window?.showToday() }
+            Button("Main Session or Overview") { withAnimation(.smooth) { window?.turn() } }
                 .keyboardShortcut("0")
-                .disabled(window == nil)
+                .disabled(window == nil || (window?.open == nil && app.main == nil))
             Button("Next Question") { window?.nextQuestion() }
                 .keyboardShortcut("j")
                 .disabled(window == nil || app.nextQuestion(after: window?.open) == nil)
@@ -63,7 +63,12 @@ struct RootView: View {
     init(app: AppModel, start: SessionID?) {
         self.app = app
         let window = WindowModel(app: app)
-        window.open = start
+        window.open = start ?? app.main
+        // Straight into the chat; the list is one tap away
+        if start == nil, app.main != nil {
+            window.columns = .detailOnly
+            window.compactColumn = .detail
+        }
         _window = State(initialValue: window)
     }
 

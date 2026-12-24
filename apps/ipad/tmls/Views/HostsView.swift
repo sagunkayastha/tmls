@@ -26,6 +26,11 @@ struct HostsView: View {
                         .accessibilityIdentifier("addHost")
                 }
                 Section {
+                    NavigationLink("Start and overview") { StartSettings() }
+                } footer: {
+                    Text("The session the app opens with, and the two halves of the overview.")
+                }
+                Section {
                     if let key = app.publicKey {
                         Text(key)
                             .font(.footnote.monospaced())
@@ -90,13 +95,6 @@ private struct HostEditor: View {
             } footer: {
                 Text("The second address is the same computer in your private network, for when it does not answer at the first.")
             }
-            Section {
-                field("Day folder", "optional", Binding(get: { address.dayFolder ?? "" }, set: { address.dayFolder = $0 }))
-            } header: {
-                Text("Today")
-            } footer: {
-                Text("A folder on this host with needs.json, night.json and a file with timers. The app only reads them, and shows them beside the list.")
-            }
             if let host {
                 Section {
                     if host.hasKey {
@@ -144,8 +142,6 @@ private struct HostEditor: View {
         clean.user = address.user.trimmingCharacters(in: .whitespaces)
         let second = address.second?.trimmingCharacters(in: .whitespaces) ?? ""
         clean.second = second.isEmpty || second == clean.host ? nil : second
-        let folder = address.dayFolder?.trimmingCharacters(in: .whitespaces) ?? ""
-        clean.dayFolder = folder.isEmpty ? nil : folder
         guard let number = UInt16(port.trimmingCharacters(in: .whitespaces)), number > 0,
               !clean.host.isEmpty, !clean.user.isEmpty else { return nil }
         clean.port = number

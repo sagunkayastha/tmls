@@ -10,9 +10,6 @@ struct HostAddress: Codable, Equatable, Identifiable {
     var second: String?
     var port: UInt16 = 22
     var user = ""
-    /// The folder with the files of the user's day, if this host has one. Optional: hosts saved
-    /// before it existed must still load
-    var dayFolder: String?
 
     var label: String { name.isEmpty ? host : name }
     /// Host keys belong to a host and port, as in known_hosts
@@ -27,10 +24,6 @@ final class HostModel: Identifiable {
     private(set) var address: HostAddress
     private(set) var state = HostState.connecting
     private(set) var sessions: [SessionModel] = []
-    /// The user's day as last read; it stays when the connection is gone
-    private(set) var day: Home?
-    private(set) var dayProblem: String?
-
     @ObservationIgnored private(set) var link: HostLink?
     @ObservationIgnored private unowned let app: AppModel
     /// Calls from an older link are ignored
@@ -79,7 +72,6 @@ final class HostModel: Identifiable {
         guard address != self.address else { return }
         let sameHost = (address.host, address.port, address.user, address.second)
             == (self.address.host, self.address.port, self.address.user, self.address.second)
-        if address.dayFolder != self.address.dayFolder { (day, dayProblem) = (nil, nil) }
         self.address = address
         if !sameHost {
             sessions = []
@@ -110,19 +102,6 @@ final class HostModel: Identifiable {
         if case .stopped = state { connect() } else { link?.refresh() }
     }
 
-    func readDay() async {
-        guard state == .online, let link, let folder = address.dayFolder else { return }
-        do {
-            let read = try await link.home(folder: folder)
-            // Not when the folder was changed meanwhile
-            if folder == address.dayFolder { (day, dayProblem) = (read, nil) }
-        } catch ActError.BadInput {
-            dayProblem = "the day folder is not a path. Use one like /srv/day or ~/day."
-        } catch {
-            dayProblem = (error as? ActError)?.words ?? error.localizedDescription
-        }
-    }
-
     func setActive(_ active: Bool) { link?.setActive(active: active) }
 
     func setFront(_ name: String?) {
@@ -137,7 +116,9 @@ final class HostModel: Identifiable {
 
     fileprivate func changed(_ generation: Int, to state: HostState) {
         guard generation == self.generation else { return }
+        let cameUp = state == .online && self.state != .online
         self.state = state
+        if cameUp { app.readGroups() }
     }
 
     fileprivate func listed(_ generation: Int, _ rows: [SessionRow]) {

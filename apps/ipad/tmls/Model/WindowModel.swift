@@ -7,7 +7,7 @@ import SwiftUI
 final class WindowModel {
     enum Pane: String, CaseIterable { case chat, terminal }
 
-    /// The open session
+    /// The open session; nil is the overview
     var open: SessionID? { didSet { if open != oldValue { opened() } } }
     var columns = NavigationSplitViewVisibility.automatic
     /// Where there is room for one column only
@@ -33,10 +33,20 @@ final class WindowModel {
 
     private func opened() { app.setFront(open) }
 
-    func showToday() {
+    /// The first page
+    func showMain() {
+        open = app.main
+        compactColumn = .detail
+    }
+
+    /// The second page
+    func showOverview() {
         open = nil
         compactColumn = .detail
     }
+
+    /// To the other page; from any other session to the overview
+    func turn() { if open == nil { showMain() } else { showOverview() } }
 
     /// To the next session that waits
     func nextQuestion() {

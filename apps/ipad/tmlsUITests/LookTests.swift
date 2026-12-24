@@ -61,6 +61,8 @@ final class LookTests: XCTestCase {
 
     private func openSession(_ name: String) {
         let row = any("session \(name)")
+        // The app starts with the chat alone
+        if app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
         appears(row, name)
         row.tap()
         appears(app.navigationBars[name], "\(name) open")
@@ -73,14 +75,13 @@ final class LookTests: XCTestCase {
     }
 
     /// `more` goes into the port field, which holds 22: the result is the same wherever the cursor is
-    private func addHost(_ name: String, at host: String = "127.0.0.1", second: String? = nil, port more: String, day: String? = nil) {
+    private func addHost(_ name: String, at host: String = "127.0.0.1", second: String? = nil, port more: String) {
         any("addHost").tap()
         fill("Name", name)
         fill("Host", host)
         if let second { fill("Second address", second) }
         fill("Port", more)
         fill("User", environment["TMLS_USER"]!)
-        if let day { fill("Day folder", day) }
         app.buttons["Save"].tap()
         appears(any("addHost"), "the list of hosts")
     }
@@ -96,7 +97,7 @@ final class LookTests: XCTestCase {
         let key = app.staticTexts["publicKey"]
         appears(key, "the key")
         try (key.label + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
-        addHost("desk", port: "22", day: folder.path + "/day")
+        addHost("desk", port: "22")
         // Nothing answers at its first address
         addHost("laptop", at: "away.invalid", second: "127.0.0.1", port: "222")
         try shot("hosts")
@@ -115,20 +116,7 @@ final class LookTests: XCTestCase {
         for name in ["api-refactor", "search-index", "demo", "greeting", "notes-cli", "web-page"] {
             appears(any("session \(name)"), name)
         }
-        appears(text("Choose a date format for the invoices"), "the day from the host's files")
-        XCTAssertTrue(text("nightly copy").exists && text("weather-map").exists, "failed and results")
-        XCTAssertFalse(text("Put aside").exists || text("Order seeds").exists, "more than three")
-        XCTAssertTrue(text("Old, from").exists, "an old file does not say so")
-        try shot("today")
-        XCUIDevice.shared.orientation = .portrait
-        Thread.sleep(forTimeInterval: 3)
-        try shot("today-portrait")
-        try appearance("dark")
-        try shot("today-portrait-dark")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 3)
-        try shot("today-dark")
-        try appearance("light")
+        try startAndOverview()
 
         // A question, its whole command, a message that waits, the answer
         openSession("api-refactor")
@@ -180,15 +168,92 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         try shot("unclear-terminal")
 
-        any("today").tap()
-        appears(app.buttons["openWaiting"], "today again")
-        try shot("today-again")
         openSession("notes-cli")
         appears(text("It writes three formats"), "the reply with a list")
         try shot("markdown")
 
         try savedMessage()
         try terminal()
+    }
+
+    private func choose(_ picker: String, _ value: String) {
+        any(picker).tap()
+        let choice = app.buttons[value].firstMatch
+        appears(choice, value)
+        choice.tap()
+    }
+
+    /// The settings of the two halves, the overview, and an app that starts in the main chat
+    private func startAndOverview() throws {
+        app.buttons["Hosts"].tap()
+        app.staticTexts["Start and overview"].firstMatch.tap()
+        choose("mainSession", "api-refactor on desk")
+        // The first half starts as "Sessions" with all of them
+        let names = app.textFields["Sessions 1"]
+        names.tap()
+        names.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "api-*, search-index")
+        choose("Folder host 1", "desk")
+        fill("Folder 1", folder.path + "/shop")
+        fill("Name 2", "Side projects")
+        app.swipeUp()
+        fill("Sessions 2", "greeting, notes-*")
+        choose("Folder host 2", "desk")
+        fill("Folder 2", folder.path + "/side")
+        try shot("start-settings")
+        app.navigationBars["Start and overview"].buttons.firstMatch.tap()
+        app.buttons["Done"].tap()
+
+        appears(text("Choose a date format for the invoices"), "the first half's file")
+        XCTAssertTrue(text("nightly copy").exists && text("weather-map").exists, "failed and results")
+        XCTAssertFalse(text("This one is live too").exists, "a session is there twice")
+        XCTAssertFalse(text("Order seeds").exists, "more than three")
+        XCTAssertTrue(text("Old, from").exists, "an old file does not say so")
+        XCTAssertTrue(text("From the folder: no file").exists, "a missing file does not say so")
+        XCTAssertTrue(any("elsewhere").label.contains("web-page"), "a waiting session in neither half")
+        let (first, second) = (any("half 1").frame, any("half 2").frame)
+        XCTAssertEqual(first.width, second.width, accuracy: 1)
+        XCTAssertEqual(first.height, second.height, accuracy: 1)
+        XCTAssertGreaterThan(second.minX, first.maxX, "not side by side")
+
+        // A new start: straight in the chat, with the count on the way to the overview
+        app.terminate()
+        app.launch()
+        appears(app.navigationBars["api-refactor"], "the main session")
+        appears(text("I will move the payment columns"), "its chat")
+        XCTAssertTrue(any("message").isHittable, "the message box")
+        // Three in the first half without the open session, eleven in the second, one in neither
+        let count = NSPredicate(format: "label == 'Overview, 15 wait for you'")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: count, evaluatedWith: any("turn"))], timeout: 20), .completed, any("turn").label)
+        try shot("start")
+        app.swipeLeft()
+        appears(app.navigationBars["Overview"], "the overview after a swipe")
+        Thread.sleep(forTimeInterval: 1)
+        try shot("overview")
+        app.swipeRight()
+        appears(app.navigationBars["api-refactor"], "the chat after a swipe back")
+        any("turn").tap()
+        appears(app.navigationBars["Overview"], "the overview after the button")
+
+        let more = any("half 2").buttons["more Waits for you"]
+        XCTAssertEqual(more.label, "8 more")
+        more.tap()
+        appears(app.buttons["Show less"], "all of them")
+        try shot("overview-all")
+        app.buttons["Show less"].tap()
+
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(app.navigationBars["Overview"].exists, "turning changes the page")
+        XCTAssertGreaterThan(any("half 2").frame.minY, any("half 1").frame.maxY, "not one above the other")
+        try shot("overview-portrait")
+        try appearance("dark")
+        try shot("overview-portrait-dark")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 3)
+        try shot("overview-dark")
+        try appearance("light")
+        any("turn").tap()
+        appears(app.navigationBars["api-refactor"], "the chat after the button")
     }
 
     /// Written while the host is away, still there after the app ended, sent once when it is back
