@@ -34,6 +34,29 @@ jobs:
       - name: the committed Swift bindings are current
         run: git diff --exit-code --stat
 
+  mac-host:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.1 --profile minimal
+      - run: command -v tmux || brew install -q tmux
+      - name: the list command by itself, step by step
+        run: |
+          d=$(mktemp -d); mkdir -p $d/home
+          export HOME=$d/home TMUX_TMPDIR=$d
+          tmux -u -f /dev/null new-session -d -s index -x 90 -y 30 "exec python3 $PWD/crates/mobile-core/tests/fake_claude.py index work"
+          tmux new-session -d -s shell sh
+          sleep 5
+          tmux ls; tmux capture-pane -p -t index: | head -5
+          python3 -c "import re; print(re.search(r'LISTING_SCRIPT: &str = r##\"(.*?)\"##', open('crates/client-core/src/listing.rs').read(), re.S)[1])" > $d/list.sh
+          ( sh -x -s < $d/list.sh > $d/out 2> $d/trace & p=$!; sleep 15; kill $p 2>/dev/null && echo "STILL RUNNING after 15 s" ) || true
+          tail -c 1500 $d/out; echo ==== trace; tail -40 $d/trace | cut -c1-300
+          tmux kill-server
+      - run: cargo test --locked -p mobile-core --test host_real
+
   ipa:
     needs: linux
     runs-on: xcode-27

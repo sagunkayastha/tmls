@@ -43,7 +43,7 @@ struct NothingOpen: View {
             }
         } else {
             ContentUnavailableView("No session open", systemImage: "terminal",
-                                   description: Text("Nothing waits for you."))
+                                   description: Text(app.hosts.allSatisfy { $0.state == .online } ? "Nothing waits for you." : "Not all hosts are connected."))
         }
     }
 }

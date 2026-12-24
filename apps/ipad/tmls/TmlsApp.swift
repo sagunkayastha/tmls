@@ -53,6 +53,8 @@ struct SessionCommands: Commands {
 struct RootView: View {
     let app: AppModel
     @State private var window: WindowModel
+    @State private var toTrust: HostModel?
+    @State private var asksTrust = false
     @Environment(\.scenePhase) private var phase
 
     init(app: AppModel, start: SessionID?) {
@@ -69,11 +71,17 @@ struct RootView: View {
             .environment(window)
             .focusedSceneValue(\.window, window)
             .sheet(isPresented: $window.showsHosts) { HostsView().environment(app) }
-            .alert("New host", isPresented: asksTrust, presenting: app.hostToTrust) { host in
+            .alert("New host", isPresented: $asksTrust, presenting: toTrust) { host in
                 Button("Trust this host") { if let key = host.newKey { host.trust(key.key) } }
                 Button("Not now", role: .cancel) { host.distrust() }
             } message: { host in
                 Text("The key of \(host.label) was never seen on this iPad. Compare the fingerprint with the one on the host:\n\n\(host.newKey?.fingerprint ?? "")")
+            }
+            .task(id: nextToTrust) {
+                guard nextToTrust != nil else { return }
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled, let host = app.hostToTrust else { return }
+                (toTrust, asksTrust) = (host, true)
             }
             .sensoryFeedback(.warning, trigger: app.waiting.count) { $1 > $0 }
             .onChange(of: phase) { _, phase in
@@ -82,8 +90,9 @@ struct RootView: View {
             .onDisappear { window.close() }
     }
 
-    /// Not over the hosts sheet: an alert under a sheet never comes up
-    private var asksTrust: Binding<Bool> {
-        Binding(get: { app.hostToTrust != nil && !window.showsHosts }, set: { _ in })
+    /// The host to ask about now. None while the hosts sheet or the question before is up: an
+    /// alert that comes at the same moment is lost.
+    private var nextToTrust: HostModel.ID? {
+        asksTrust || window.showsHosts ? nil : app.hostToTrust?.id
     }
 }
