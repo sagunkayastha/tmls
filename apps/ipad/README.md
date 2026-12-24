@@ -1,18 +1,28 @@
 # tmls for iPad
 
-Phase 0: attaches to one tmux session over SSH, in a native terminal. iPadOS 17 or later.
+The tmux sessions of several hosts over SSH, in one list: which wait for you, which work, which are done.
+A Claude Code session opens as a chat with its questions to approve or reject, every session as a terminal.
+iPadOS 26 or later.
 
-- `../../crates/mobile-core` (Rust): SSH with [russh](https://github.com/Eugeny/russh), host key check, terminal stream
+- `../../crates/mobile-core` (Rust): SSH with [russh](https://github.com/Eugeny/russh), host key check, session list, chat,
+  questions, terminal stream
 - `tmls` (SwiftUI): the screens, with [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) as the terminal
 - `bindings.sh`: writes `tmls/Generated` and `MobileCoreFFI`; run it after a change to mobile-core's public functions
 
 The host needs sshd with an Ed25519 or ECDSA host key (RSA only does not work) and tmux in the `PATH` of
-`ssh HOST tmux`. The iPad makes its own Ed25519 key; its private part stays in the Keychain.
+`ssh HOST tmux`; Homebrew's folder on a Mac is not in it by itself. The iPad makes its own Ed25519 key; its private part stays in the Keychain.
+
+## Questions
+
+Approve is offered only for a permission question of Claude Code that the app reads for certain. It reads the
+screen again before it sends the key, and sends nothing if the question changed. Everything else, such as
+a question with options to pick from, is answered in the terminal. So are Codex and opencode, which have no chat here yet.
 
 ## Build
 
 A push to the `ipad` branch runs `.github/workflows/ipad.yml`: the tests against a real sshd and tmux on
-Linux, the unsigned `tmls.ipa` as an artifact, and `ui-test.sh`, which attaches the real app in an iPad simulator.
+Linux and macOS, the unsigned `tmls.ipa` as an artifact, and `ui-test.sh`, which runs the real app in an iPad simulator against two
+throwaway hosts with made-up sessions.
 
 On Linux: `cargo test -p mobile-core` needs `/usr/sbin/sshd`, `ssh-keygen`, `pgrep` and `tmux`, and a user other than root.
 

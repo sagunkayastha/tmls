@@ -6,6 +6,13 @@ struct HostsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [HostAddress.ID] = []
 
+    /// "0.2.0, build 12"
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary
+        let text = { (key: String) in info?[key] as? String ?? "?" }
+        return "\(text("CFBundleShortVersionString")), build \(text("CFBundleVersion"))"
+    }()
+
     var body: some View {
         NavigationStack(path: $path) {
             Form {
@@ -38,6 +45,7 @@ struct HostsView: View {
                 }
                 Section {
                     NavigationLink("Log") { LogView(log: app.log) }
+                    LabeledContent("Version", value: Self.version)
                 }
             }
             .navigationTitle("Hosts")

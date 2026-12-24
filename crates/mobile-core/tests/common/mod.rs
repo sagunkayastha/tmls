@@ -49,7 +49,7 @@ impl Host {
         fs::write(dir.join("authorized_keys"), &key.public_key).unwrap();
         fs::write(dir.join("sshd_config"), format!(
             "Port {port}\nListenAddress 127.0.0.1\nHostKey {d}/hostkey\nHostKey {d}/hostkey_ecdsa\nPidFile none\nUsePAM no\nStrictModes no\n\
-             AuthorizedKeysFile {d}/authorized_keys\nPasswordAuthentication no\nSetEnv TMUX_TMPDIR={d}/tmux HOME={d}/home\n", d = dir.display())).unwrap();
+             AuthorizedKeysFile {d}/authorized_keys\nPasswordAuthentication no\nSetEnv TMUX_TMPDIR={d}/tmux HOME={d}/home PATH={}\n", std::env::var("PATH").unwrap(), d = dir.display())).unwrap();
         host_key(&dir, "ed25519", "hostkey");
         host_key(&dir, "ecdsa", "hostkey_ecdsa");
         let sshd = start_sshd(&dir, port);
