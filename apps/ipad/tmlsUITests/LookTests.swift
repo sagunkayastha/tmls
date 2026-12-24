@@ -116,6 +116,8 @@ final class LookTests: XCTestCase {
         for name in ["api-refactor", "search-index", "demo", "greeting", "notes-cli", "web-page"] {
             appears(any("session \(name)"), name)
         }
+        // From here on a fault does not hide the next one
+        continueAfterFailure = true
         try startAndOverview()
 
         // A question, its whole command, a message that waits, the answer
@@ -176,6 +178,16 @@ final class LookTests: XCTestCase {
         try terminal()
     }
 
+    /// The simulator always says that it has a real keyboard, so the main chat takes the focus by
+    /// itself and the screen's keyboard comes up as well
+    private func hideKeyboard() {
+        guard app.keyboards.firstMatch.waitForExistence(timeout: 3) else { return }
+        Thread.sleep(forTimeInterval: 1)
+        app.keyboards.buttons["Hide keyboard"].firstMatch.tap()
+        waitUntilGone(app.keyboards.firstMatch)
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
     private func choose(_ picker: String, _ value: String) {
         any(picker).tap()
         let choice = app.buttons[value].firstMatch
@@ -220,6 +232,7 @@ final class LookTests: XCTestCase {
         app.launch()
         appears(app.navigationBars["api-refactor"], "the main session")
         appears(text("I will move the payment columns"), "its chat")
+        hideKeyboard()
         XCTAssertTrue(any("message").isHittable, "the message box")
         // Three in the first half without the open session, eleven in the second, one in neither
         let count = NSPredicate(format: "label == 'Overview, 15 wait for you'")
@@ -231,6 +244,7 @@ final class LookTests: XCTestCase {
         try shot("overview")
         app.swipeRight()
         appears(app.navigationBars["api-refactor"], "the chat after a swipe back")
+        hideKeyboard()
         any("turn").tap()
         appears(app.navigationBars["Overview"], "the overview after the button")
 
@@ -254,6 +268,7 @@ final class LookTests: XCTestCase {
         try appearance("light")
         any("turn").tap()
         appears(app.navigationBars["api-refactor"], "the chat after the button")
+        hideKeyboard()
     }
 
     /// Written while the host is away, still there after the app ended, sent once when it is back

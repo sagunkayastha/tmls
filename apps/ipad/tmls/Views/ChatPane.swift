@@ -73,6 +73,10 @@ struct ChatPane: View {
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
+        .onChange(of: window.open) { _, open in
+            // Back from the overview
+            if startsWriting, open == session.id, GCKeyboard.coalesced != nil { writing = true }
+        }
         .task(id: session.row.chat) { await session.followChat() }
     }
 
