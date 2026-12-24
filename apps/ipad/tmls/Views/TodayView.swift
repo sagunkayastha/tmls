@@ -62,7 +62,8 @@ private struct HalfView: View {
                         Text(problem + (group.files == nil ? "" : " What its files said last is still here."))
                             .font(.footnote)
                     }
-                    if !group.settings.isEmpty, group.problem == nil, lines.allSatisfy(\.1.isEmpty) {
+                    if !group.settings.isEmpty, group.problem == nil, lines.allSatisfy(\.1.isEmpty),
+                       GroupPart.allCases.allSatisfy({ part in group.files.map { part.block(in: $0).problem == nil } ?? true }) {
                         Text("Nothing here now").font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
@@ -112,7 +113,8 @@ private struct PartView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(part.title).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if lines.isEmpty { Text("Nothing").font(.subheadline).foregroundStyle(.secondary) }
+                // Without its file nobody knows
+                if lines.isEmpty, block?.problem == nil { Text("Nothing").font(.subheadline).foregroundStyle(.secondary) }
             }
             if let note { Text(note).font(.footnote.weight(.semibold)) }
             ForEach(all ? lines : Array(lines.prefix(Self.few))) { LineView(part: part, line: $0, open: all) }
@@ -128,7 +130,7 @@ private struct PartView: View {
     /// Why what stands here may not be true any more
     private var note: String? {
         guard let block else { return nil }
-        if let problem = block.problem { return "From the folder: \(problem)" }
+        if let problem = block.problem { return problem.prefix(1).uppercased() + problem.dropFirst() }
         guard let limit = block.oldAfterMin, let updated = block.updated.flatMap({ ISO8601DateFormatter().date(from: $0) }),
               Date.now.timeIntervalSince(updated) > Double(limit) * 60 else { return nil }
         let day = Calendar.current.isDateInToday(updated) ? Date.FormatStyle.DateStyle.omitted : .abbreviated

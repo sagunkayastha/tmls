@@ -20,7 +20,7 @@ enum GroupPart: CaseIterable {
     var title: String {
         switch self {
         case .waiting: "Waits for you"
-        case .running: "Runs"
+        case .running: "Running"
         case .failed: "Failed"
         case .results: "New results"
         }

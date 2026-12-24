@@ -220,7 +220,7 @@ final class LookTests: XCTestCase {
         XCTAssertFalse(text("This one is live too").exists, "a session is there twice")
         XCTAssertFalse(text("Order seeds").exists, "more than three")
         XCTAssertTrue(text("Old, from").exists, "an old file does not say so")
-        XCTAssertTrue(text("From the folder: no file").exists, "a missing file does not say so")
+        XCTAssertTrue(text("No file").exists, "a missing file does not say so")
         XCTAssertTrue(any("elsewhere").label.contains("web-page"), "a waiting session in neither half")
         let (first, second) = (any("half 1").frame, any("half 2").frame)
         XCTAssertEqual(first.width, second.width, accuracy: 1)
