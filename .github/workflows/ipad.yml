@@ -43,19 +43,21 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.96.1 --profile minimal
       - run: command -v tmux || brew install -q tmux
-      - name: the list command by itself, step by step
+      - name: the list command over ssh, step by step
         run: |
-          d=$(mktemp -d); mkdir -p $d/home
-          export HOME=$d/home TMUX_TMPDIR=$d
-          tmux -u -f /dev/null new-session -d -s index -x 90 -y 30 "exec python3 $PWD/crates/mobile-core/tests/fake_claude.py index work"
-          tmux new-session -d -s shell sh
-          sleep 5
-          tmux ls; tmux capture-pane -p -t index: | head -5
+          d=/tmp/diag; mkdir -p $d/home $d/tmux; f=$PWD/crates/mobile-core/tests/fake_claude.py
+          ssh-keygen -q -t ed25519 -N "" -f $d/hostkey; ssh-keygen -q -t ed25519 -N "" -f $d/me
+          printf '%s\n' "Port 2222" "ListenAddress 127.0.0.1" "HostKey $d/hostkey" "PidFile none" "UsePAM no" "StrictModes no" "AuthorizedKeysFile $d/me.pub" "SetEnv TMUX_TMPDIR=$d/tmux HOME=$d/home PATH=$(dirname $(command -v tmux)):/usr/bin:/bin" > $d/sshd_config
+          /usr/sbin/sshd -D -f $d/sshd_config -E $d/sshd.log & sshd=$!
+          for s in index:work ask:ask; do HOME=$d/home TMUX_TMPDIR=$d/tmux tmux -u -f /dev/null new-session -d -s ${s%:*} -x 90 -y 30 "exec python3 $f ${s%:*} ${s#*:}"; done
+          sleep 3
           python3 -c "import re; print(re.search(r'LISTING_SCRIPT: &str = r##\"(.*?)\"##', open('crates/client-core/src/listing.rs').read(), re.S)[1])" > $d/list.sh
-          ( sh -x -s < $d/list.sh > $d/out 2> $d/trace & p=$!; sleep 15; kill $p 2>/dev/null && echo "STILL RUNNING after 15 s" ) || true
-          tail -c 1500 $d/out; echo ==== trace; tail -40 $d/trace | cut -c1-300
-          tmux kill-server
-      - run: cargo test --locked -p mobile-core --test host_real
+          ssh -F none -i $d/me -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 2222 127.0.0.1 "sh -x -s 2>$d/trace" < $d/list.sh > $d/out & p=$!
+          sleep 8
+          if kill -0 $p 2>/dev/null; then echo "STILL RUNNING"; ps -ax -o pid,ppid,stat,wchan,command | grep -v "\[" | tail -45 | cut -c1-200; fi
+          tail -c 600 $d/out; echo "==== trace"; tail -12 $d/trace | cut -c1-240; tail -5 $d/sshd.log
+          kill $p $sshd || true
+      - run: TMPDIR=/tmp cargo test --locked -p mobile-core --test host_real
 
   ipa:
     needs: linux
