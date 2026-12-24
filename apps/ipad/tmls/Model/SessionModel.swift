@@ -215,8 +215,11 @@ final class SessionModel: Identifiable {
             // The host was connected again by hand
             (reader, readerLink) = (link.chat(id: id), link)
         }
-        guard let reader, let items = try? await reader.refresh(), readerID == id else { return }
-        if let items {
+        guard let reader else { return }
+        let news: [ChatItem]?
+        do { news = try await reader.refresh() } catch { return }
+        guard readerID == id else { return }
+        if let items = news {
             chat = ChatBlock.blocks(of: items)
             let texts = Set(items.lazy.filter { $0.kind == .user }.map(\.text))
             let new = texts.subtracting(userTexts)
