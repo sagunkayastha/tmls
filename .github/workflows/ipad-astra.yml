@@ -1,0 +1,89 @@
+# iPad app: Linux tests, an unsigned .ipa, and the app in the iPad simulator.
+# Uses no secrets; the token can only read.
+name: ipad-astra
+on:
+  push:
+    branches: [ipad-astra]
+permissions:
+  contents: read
+concurrency:
+  group: ipad-astra
+  cancel-in-progress: true
+env:
+  RUSTUP_TOOLCHAIN: 1.96.1
+  CARGO_TERM_COLOR: never
+  IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.1 --profile minimal
+      - run: cargo test --locked -p mobile-core --lib
+      - run: apps/astra/bindings.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: swift-bindings
+          path: |
+            apps/astra/tmls/Generated/mobile_core.swift
+            apps/astra/MobileCoreFFI
+      - name: the committed Swift bindings are current
+        run: git diff --exit-code --stat
+
+  mac-host:
+    needs: linux
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.1 --profile minimal
+      - run: command -v tmux || brew install -q tmux
+      # A short path: tmux's socket has at most 104 bytes on a Mac
+      - run: TMPDIR=/tmp cargo test --locked -p mobile-core --test host_real
+
+  ipa:
+    needs: mac-host
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.1 --profile minimal --target aarch64-apple-ios
+      - run: cargo rustc --locked --release -p mobile-core --lib --crate-type staticlib --target aarch64-apple-ios
+      - run: BUILD_NUMBER=$GITHUB_RUN_NUMBER apps/astra/ipa.sh "$RUNNER_TEMP/ipa"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: astra-ipa-unsigned
+          path: ${{ runner.temp }}/ipa/tmls.ipa
+          if-no-files-found: error
+
+  simulator:
+    needs: [linux, mac-host, ipa]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.1 --profile minimal --target aarch64-apple-ios-sim
+      - run: command -v tmux || brew install -q tmux
+      - run: cargo rustc --locked --release -p mobile-core --lib --crate-type staticlib --target aarch64-apple-ios-sim
+      - run: apps/astra/ui-test.sh
+      - name: server log on failure
+        if: failure()
+        run: tail -30 /tmp/astra-ui/sshd.log; for h in desk laptop; do TMUX_TMPDIR=/tmp/astra-ui/$h/tmux tmux ls; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: astra-tour
+          path: /tmp/astra-ui/shots
