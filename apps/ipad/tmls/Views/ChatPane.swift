@@ -22,7 +22,7 @@ struct ChatPane: View {
 
     var body: some View {
         ScrollViewReader { reader in
-            chat
+            chat(reader)
             // The iPad turns, a panel or a question opens: who was at the end stays there
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
                 Task {
@@ -40,7 +40,7 @@ struct ChatPane: View {
         }
     }
 
-    private var chat: some View {
+    private func chat(_ reader: ScrollViewProxy) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 ForEach(session.chat) { block in
@@ -79,6 +79,20 @@ struct ChatPane: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            if away {
+                Button("Latest", systemImage: "arrow.down") {
+                    window.scrolledUp.remove(session.id)
+                    guard let last = session.writing.isEmpty ? session.chat.last?.id : Self.writingID else { return }
+                    withAnimation(.smooth) { reader.scrollTo(last, anchor: .bottom) }
+                }
+                .buttonStyle(.glass)
+                .padding(.bottom, 10)
+                .transition(.opacity)
+                .accessibilityIdentifier("latest")
+            }
+        }
+        .animation(.smooth, value: away)
         .onChange(of: session.writing.isEmpty ? session.chat.last?.id : Self.writingID) { old, new in
             // Follow the end only for someone who is there
             if !away, place.wrappedValue == nil || place.wrappedValue == old {

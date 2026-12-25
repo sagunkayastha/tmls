@@ -18,6 +18,8 @@ struct SessionList: View {
     @State private var hold = ListHold()
     /// The rows as they were when the hold began
     @State private var held: ListRows?
+    @State private var search = ""
+    private var words: String { search.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
         let rows = held ?? current
@@ -66,10 +68,20 @@ struct SessionList: View {
         .onHover { hold.hover($0) }
         .onChange(of: hold.holds) { _, holds in held = holds ? current : nil }
         .refreshable { app.refresh() }
-        .overlay { if rows.sections.allSatisfy({ $0.id == nil && $0.sessions.isEmpty }), rows.problems.isEmpty { EmptyTab(tab: window.tab) } }
+        .overlay { if rows.sections.allSatisfy({ $0.id == nil && $0.sessions.isEmpty }), rows.problems.isEmpty {
+            if words.isEmpty { EmptyTab(tab: window.tab) } else { ContentUnavailableView.search(text: words) }
+        } }
+        // In all sessions, whatever the tab
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Session or computer")
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
         .safeAreaBar(edge: .top) { TabPicker().padding(.horizontal, 16).padding(.bottom, 6) }
         // Another tab is meant to change the rows, also under the finger that chose it
-        .onChange(of: window.tab) { if held != nil { held = current } }
+        .onChange(of: window.tab) {
+            search = ""
+            if held != nil { held = current }
+        }
+        .onChange(of: search) { if held != nil { held = current } }
         .navigationTitle("Sessions")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
@@ -86,11 +98,11 @@ struct SessionList: View {
 
     private var current: ListRows {
         let tab = window.tab
-        guard tab != .main else {
+        guard tab != .main || !words.isEmpty else {
             return ListRows(problems: app.hosts.filter { $0.problem != nil }.map(\.id),
                             sections: [ListRows.Section(id: nil, sessions: window.sessions(in: tab).map(\.id))])
         }
-        return ListRows(problems: [], sections: window.machines(in: tab).map { machine in
+        return ListRows(problems: [], sections: (words.isEmpty ? window.machines(in: tab) : window.found(words)).map { machine in
             // What waits comes first
             ListRows.Section(id: machine.host.id, sessions: SessionState.sections.flatMap { state in
                 machine.sessions.filter { $0.row.state == state }.map(\.id)

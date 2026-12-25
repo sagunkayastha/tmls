@@ -170,6 +170,14 @@ final class LookTests: XCTestCase {
         XCTAssertTrue(onScreen(any("session search-index")), "no list after the slide")
         XCTAssertTrue(onScreen(any("machine desk")) && onScreen(any("machine laptop")), "a heading for each computer")
         try shot("list")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("web-")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(onScreen(any("session web-page")) && !any("session api-refactor").exists, "the search")
+        try shot("search")
+        search.buttons.firstMatch.tap()
+        hideKeyboard()
         // The chat stands beside it and can be used
         let edge = any("tabs").frame.maxX
         XCTAssertGreaterThanOrEqual(command.frame.minX, edge, "the list lies over the question")

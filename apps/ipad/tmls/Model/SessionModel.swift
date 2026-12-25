@@ -67,6 +67,8 @@ final class SessionModel: Identifiable {
     /// Only while there are sessions on more than one computer
     var hostLabel: String? { host.nameInLists }
     var hostState: HostState { host.state }
+    /// For the user. Not on a computer that is off: nobody can answer there.
+    var waits: Bool { row.state == .waiting && !host.isOff }
     var isClaude: Bool { row.agent == "claude" }
     /// Chat and message box; other sessions have the terminal only
     var hasChat: Bool { row.chat != nil }

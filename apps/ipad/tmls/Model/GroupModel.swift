@@ -108,7 +108,7 @@ final class GroupModel: Identifiable {
 
     /// The live sessions and what the files add. A session that is in both is there once.
     func lines(_ part: GroupPart, _ app: AppModel) -> [GroupLine] {
-        let live = app.sessions.filter { $0.row.state == part.state && app.group(of: $0) === self }
+        let live = app.sessions.filter { (part == .waiting ? $0.waits : $0.row.state == part.state) && app.group(of: $0) === self }
         var lines = live.map { session in
             GroupLine(id: "\(session.id.host)/\(session.id.name)", title: session.row.name,
                       detail: [session.summary, session.hostLabel].compactMap(\.self).joined(separator: ", "),
@@ -118,6 +118,9 @@ final class GroupModel: Identifiable {
         }
         for (at, item) in (files.map { part.block(in: $0).items } ?? []).enumerated() {
             if let name = item.session, live.contains(where: { $0.row.name == name }) { continue }
+            // Asked on a computer that is off now
+            if part == .waiting, let name = item.session, let known = app.session(named: name, near: settings.host),
+               known.row.state == .waiting, !known.waits { continue }
             lines.append(GroupLine(
                 id: "file \(at)", title: item.title,
                 detail: [item.detail, item.from].compactMap(\.self).joined(separator: ", "),

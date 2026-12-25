@@ -172,13 +172,13 @@ final class AppModel {
     }
 
     /// The sessions that wait for the user, in the order of the list
-    var waiting: [SessionModel] { sessions.filter { $0.row.state == .waiting } }
+    var waiting: [SessionModel] { sessions.filter(\.waits) }
 
     /// The next one after `id` that waits, round and round
     func nextQuestion(after id: SessionID?) -> SessionModel? {
         let all = sessions
         let start = all.firstIndex { $0.id == id }.map { $0 + 1 } ?? 0
-        return (all[start...] + all[..<start]).first { $0.row.state == .waiting && $0.id != id }
+        return (all[start...] + all[..<start]).first { $0.waits && $0.id != id }
     }
 
     /// The host with a key the user has to look at

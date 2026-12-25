@@ -66,10 +66,17 @@ final class HostModel: Identifiable {
         if case let .stopped(reason) = state, case let .hostKeyUnknown(key, fingerprint) = reason { (key, fingerprint) } else { nil }
     }
 
+    /// Why it was offline, until it is online again
+    private var lost: String?
+    /// Its sessions are only what was last heard
+    var isOff: Bool { problem != nil }
+
     /// What is wrong, in words for the user; nil when the list is good
     var problem: (title: String, detail: String)? {
         switch state {
-        case .online, .connecting: nil
+        case .online: nil
+        // Still off while it tries again
+        case .connecting: lost.map { ("Offline, trying again", $0) }
         case let .noList(detail): ("No list", detail.isEmpty ? "The host does not say what runs on it." : detail)
         case let .offline(detail): ("Offline, trying again", detail)
         case let .stopped(reason): reason.words
@@ -79,7 +86,7 @@ final class HostModel: Identifiable {
     func connect() {
         close()
         guard let login = app.login(for: address) else { return }
-        state = .connecting
+        (state, lost) = (.connecting, nil)
         let link = HostLink.start(login: login, listener: HostEvents(model: self, generation: generation))
         link.setFront(name: front)
         link.readAlong(names: Array(along.keys))
@@ -148,6 +155,11 @@ final class HostModel: Identifiable {
         guard generation == self.generation else { return }
         let cameUp = state == .online && self.state != .online
         self.state = state
+        switch state {
+        case let .offline(detail): lost = detail
+        case .connecting: break
+        default: lost = nil
+        }
         if cameUp {
             app.readGroups()
             askName()

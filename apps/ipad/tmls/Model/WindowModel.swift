@@ -112,9 +112,18 @@ final class WindowModel {
     /// something is wrong with it.
     func machines(in tab: Tab) -> [(host: HostModel, sessions: [SessionModel])] {
         app.hosts.map { host in
-            (host, tab == .waiting ? host.sessions.filter { $0.row.state == .waiting } : host.sessions)
+            (host, tab == .waiting ? host.sessions.filter(\.waits) : host.sessions)
         }
         .filter { host, sessions in tab == .all || !sessions.isEmpty || host.problem != nil }
+    }
+
+    /// All whose name, or whose computer's, has the words
+    func found(_ words: String) -> [(host: HostModel, sessions: [SessionModel])] {
+        app.hosts.map { host in
+            (host, host.shortName.localizedStandardContains(words) ? host.sessions
+                : host.sessions.filter { $0.row.name.localizedStandardContains(words) })
+        }
+        .filter { !$0.sessions.isEmpty }
     }
 
     // MARK: files
@@ -157,7 +166,7 @@ final class WindowModel {
     /// put off at the end. A question in front stays there until it is answered or put off.
     var pile: [SessionModel] {
         let order: [SessionState] = [.waiting, .error, .done]
-        let due = app.sessions.filter { order.contains($0.row.state) || $0.isAnswering }
+        let due = app.sessions.filter { (order.contains($0.row.state) && ($0.row.state != .waiting || $0.waits)) || $0.isAnswering }
         let rank = { (session: SessionModel) in
             self.later.firstIndex(of: session.id).map { 10 + $0 } ?? order.firstIndex(of: session.row.state) ?? 0
         }

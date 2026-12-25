@@ -122,7 +122,7 @@ struct RootView: View {
                 guard !Task.isCancelled, let host = app.hostToTrust else { return }
                 (toTrust, asksTrust) = (host, true)
             }
-            .sensoryFeedback(.warning, trigger: app.waiting.count) { $1 > $0 }
+            .sensoryFeedback(.warning, trigger: app.sessions.count { $0.row.state == .waiting }) { $1 > $0 }
             .onChange(of: phase) { _, phase in
                 if phase != .inactive { window.sceneChanged(active: phase == .active) }
             }

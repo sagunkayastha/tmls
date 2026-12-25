@@ -25,7 +25,7 @@ question about the folder in the terminal first.
 
 ## Start and overview
 - [ ] Hosts > Start and overview: main session, and for each half a name, its sessions and a folder. After the next start the app is in the main session's chat; a keyboard writes there without a tap
-- [ ] Sliding to the right opens the list, sliding to the left the files. Both follow the finger; sliding back, or a tap on the chat, closes them. Code and tables that are too wide still scroll sideways
+- [ ] Sliding to the right opens the list, sliding to the left the files. Both follow the finger; sideways they stand beside the chat, which can still be used, and a tap on it closes nothing; upright they lie over it and a tap beside them closes them. Code and tables that are too wide still scroll sideways
 - [ ] The main session's name and "Overview" with its count are at the top of every page, also upright; Cmd-1 and Cmd-2 open them, Cmd-0 changes between the two, Cmd-[ and Cmd-] open the list and the files; all are in the list that comes while Cmd is held
 - [ ] Overview: the name of a half opens its main session. A tap on a line offers "Talk to" that session, with the line in the message box and not sent, and "Talk to agent" while its session runs
 - [ ] The list has Main (the two halves' main sessions), All and Waiting with its number; it starts with Main. Overview has a switch to the Board: a card for each session, the same three tabs, the oldest question large on top; the next start has the last one

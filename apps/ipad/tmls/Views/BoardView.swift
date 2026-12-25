@@ -80,7 +80,7 @@ private struct BoardView: View {
     var body: some View {
         let sessions = window.sessions(in: window.tab)
         let machines = window.tab == .main ? [] : window.machines(in: window.tab)
-        let oldest = sessions.filter { $0.row.state == .waiting }.max { ($0.row.quiet ?? 0) < ($1.row.quiet ?? 0) }
+        let oldest = sessions.filter(\.waits).max { ($0.row.quiet ?? 0) < ($1.row.quiet ?? 0) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let oldest { OldestCard(session: oldest) }
@@ -157,7 +157,7 @@ private struct BoardCard: View {
     @Environment(WindowModel.self) private var window
 
     var body: some View {
-        let waits = session.row.state == .waiting
+        let waits = session.waits
         Button { withAnimation(.smooth) { window.open = session.id } } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
