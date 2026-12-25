@@ -31,6 +31,7 @@ struct SidePanels<Content: View>: View {
                         .modifier(PanelEdge(shadow: !beside))
                         .offset(x: width(.files) + 40 - files * (width(.files) + 40) / width(.files))
                         .accessibilityHidden(!window.showsFiles || window.showsList)
+                        .accessibilityAction(.escape) { window.closeFiles() }
                 }
             }
             .overlay { dim(list / width(.list)) { window.showsList = false } }
@@ -41,6 +42,7 @@ struct SidePanels<Content: View>: View {
                     // Its shadow is out of sight as well
                     .offset(x: list * (width(.list) + 40) / width(.list) - width(.list) - 40)
                     .accessibilityHidden(!window.showsList)
+                    .accessibilityAction(.escape) { window.showsList = false }
             }
             .background {
                 // With the keyboard's part: it does not turn the iPad
@@ -97,17 +99,16 @@ struct SidePanels<Content: View>: View {
         }
     }
 
-    private func dim(_ part: CGFloat, close: @escaping () -> Void) -> some View {
-        Color.black
-            .opacity(Self.dark * part)
-            .ignoresSafeArea()
-            .contentShape(.rect)
-            .onTapGesture { withAnimation(.snappy(duration: 0.3)) { close() } }
-            .allowsHitTesting(part > 0)
-            .accessibilityElement()
-            .accessibilityLabel("Close")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHidden(part == 0)
+    /// Not for VoiceOver, where it would lie over the panel: the two fingers' Z closes one there
+    @ViewBuilder private func dim(_ part: CGFloat, close: @escaping () -> Void) -> some View {
+        if part > 0 {
+            Color.black
+                .opacity(Self.dark * part)
+                .ignoresSafeArea()
+                .contentShape(.rect)
+                .onTapGesture { withAnimation(.snappy(duration: 0.3)) { close() } }
+                .accessibilityHidden(true)
+        }
     }
 }
 

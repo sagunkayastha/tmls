@@ -72,11 +72,16 @@ final class LookTests: XCTestCase {
         appears(app.navigationBars[name], "\(name) open")
     }
 
+    /// With its middle on the screen; what a panel holds stays to the side of it when closed
+    private func onScreen(_ element: XCUIElement) -> Bool {
+        element.exists && element.frame.width > 0 && app.frame.contains(CGPoint(x: element.frame.midX, y: element.frame.midY))
+    }
+
     /// Out of sight the list is not there for the test either
     private func openList() {
-        if !any("look").isHittable { any("listButton").tap() }
+        if !onScreen(any("look")) { any("listButton").tap() }
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(any("look").isHittable, "no list")
+        XCTAssertTrue(onScreen(any("look")), "no list")
     }
 
     /// With one finger, in parts of the app's width
@@ -152,20 +157,20 @@ final class LookTests: XCTestCase {
         appears(command, "the command")
         inSight(command, "the command")
         inSight(approve, "the answers")
-        XCTAssertTrue(any("mainButton").isHittable && any("overviewButton").isHittable, "the two buttons")
+        XCTAssertTrue(onScreen(any("mainButton")) && onScreen(any("overviewButton")), "the two buttons")
         try shot("chat")
 
         // The list from the left, and back
         slide(from: 0.3, to: 0.75)
-        XCTAssertTrue(any("session api-refactor").isHittable, "the main session")
-        XCTAssertFalse(any("session search-index").exists, "Main has more than the main sessions")
+        XCTAssertTrue(onScreen(any("session api-refactor")), "the main session")
+        XCTAssertFalse(onScreen(any("session search-index")), "Main has more than the main sessions")
         try shot("list-main")
         app.buttons["All"].firstMatch.tap()
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(any("session search-index").isHittable, "no list after the slide")
+        XCTAssertTrue(onScreen(any("session search-index")), "no list after the slide")
         try shot("list")
         slide(from: 0.6, to: 0.15)
-        XCTAssertFalse(any("session search-index").isHittable, "the list stays after the slide back")
+        XCTAssertFalse(onScreen(any("session search-index")), "the list stays after the slide back")
 
         // The files from the right
         slide(from: 0.7, to: 0.2)
@@ -190,7 +195,7 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         try shot("file-link")
         slide(from: 0.2, to: 0.7)
-        XCTAssertFalse(any("closeFiles").isHittable, "the files stay after the slide back")
+        XCTAssertFalse(onScreen(any("closeFiles")), "the files stay after the slide back")
 
         any("overviewButton").tap()
         appears(app.navigationBars["Overview"], "the overview")
@@ -226,7 +231,7 @@ final class LookTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 2)
         inSight(command, "the command upright")
-        XCTAssertTrue(any("mainButton").isHittable && any("overviewButton").isHittable, "the two buttons upright")
+        XCTAssertTrue(onScreen(any("mainButton")) && onScreen(any("overviewButton")), "the two buttons upright")
         try shot("chat-upright")
         slide(from: 0.8, to: 0.2)
         appears(any("closeFiles"), "the files upright")
