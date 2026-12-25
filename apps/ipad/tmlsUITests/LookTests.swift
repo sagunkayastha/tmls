@@ -181,11 +181,15 @@ final class LookTests: XCTestCase {
     /// The simulator always says that it has a real keyboard, so the main chat takes the focus by
     /// itself and the screen's keyboard comes up as well
     private func hideKeyboard() {
-        guard app.keyboards.firstMatch.waitForExistence(timeout: 3) else { return }
+        // Hidden it still exists, below the edge of the screen
+        let up = { [app] in app.keyboards.firstMatch.exists && app.keyboards.firstMatch.frame.height > 100
+            && app.keyboards.firstMatch.frame.minY < app.frame.maxY - 100 }
+        for _ in 0..<6 where !up() { Thread.sleep(forTimeInterval: 0.5) }
+        guard up() else { return }
         Thread.sleep(forTimeInterval: 1)
         app.keyboards.buttons["Hide keyboard"].firstMatch.tap()
-        waitUntilGone(app.keyboards.firstMatch)
-        Thread.sleep(forTimeInterval: 0.5)
+        for _ in 0..<20 where up() { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertFalse(up(), "the keyboard stays")
     }
 
     private func choose(_ picker: String, _ value: String) {

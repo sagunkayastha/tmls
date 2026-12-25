@@ -117,7 +117,11 @@ private struct PartView: View {
                 if lines.isEmpty, block?.problem == nil { Text("Nothing").font(.subheadline).foregroundStyle(.secondary) }
             }
             if let note { Text(note).font(.footnote.weight(.semibold)) }
-            ForEach(all ? lines : Array(lines.prefix(Self.few))) { LineView(part: part, line: $0, open: all) }
+            if !lines.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(all ? lines : Array(lines.prefix(Self.few))) { LineView(part: part, line: $0, open: all) }
+                }
+            }
             if lines.count > Self.few {
                 Button(all ? "Show less" : "\(lines.count - Self.few) more") { withAnimation(.smooth) { all.toggle() } }
                     .font(.subheadline)
