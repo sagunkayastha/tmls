@@ -69,10 +69,10 @@ fn is_dashes(line: &str) -> bool {
     !line.is_empty() && line.chars().all(|c| c == '╌')
 }
 
-/// A line that stands for others: "… +12 lines", "… 3 more lines"
+/// A line that stands for others: "… +12 lines", "… 3 more lines", "↑ 54 more lines"
 fn is_fold(line: &str) -> bool {
     let line = line.trim_start().trim_start_matches(['+', '-', '│', ' ']);
-    (line.starts_with('…') || line.starts_with("...")) && line.contains("line")
+    (line.starts_with(['…', '↑', '↓']) || line.starts_with("...")) && line.contains("line")
 }
 
 /// The dialog at the end of `screen`, if every part of it is as expected
@@ -92,6 +92,9 @@ pub(crate) fn permission(screen: &str) -> Option<Dialog> {
     loop {
         end = end.checked_sub(1)?;
         let line = lines[end];
+        if is_fold(line) {
+            return None;
+        }
         if let Some((marked, mut found)) = choice(line) {
             for more in wrapped.drain(..).rev() {
                 found.label.push(' ');
@@ -228,6 +231,8 @@ mod tests {
         ]);
         for (what, from, to) in [
             ("folded behind the bars", " │ for i in 1 2; do", " │ … +4 lines"),
+            ("too long for the screen", "4. No\n\n", "4. No\n ↑ 54 more lines\n"),
+            ("too long, and a reason after No", "4. No\n\n", "4. No, and say why\n ↑ 54 more lines\n"),
             ("the input box is under it", "garden ─\n", "garden ─\n❯ \n──────────\n"),
             ("two edges", "garden ─\n", "garden ─\n──────── garden ─\n"),
             ("Enter picks", "tab to amend", "enter to select"),
