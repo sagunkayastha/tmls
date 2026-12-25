@@ -1,13 +1,35 @@
 #!/bin/bash
-# On a Mac: starts two throwaway hosts (sshd, tmux and made-up sessions), then runs the UI test in
-# an iPad simulator. Screenshots and a recording: $TMLS_FOLDER/shots. Needs tmux and python3; the
-# simulator's Rust library must be built.
+# On a Mac, in two steps that may run on two Macs:
+#   ui-test.sh build            the app and its tests into $TMLS_FOLDER/products; needs the
+#                               simulator's Rust library
+#   ui-test.sh Start            starts two throwaway hosts (sshd, tmux and made-up sessions), then
+#                               runs one part in an iPad simulator. Pictures and a recording:
+#                               $TMLS_FOLDER/shots. Needs tmux and python3
+# The parts are the test… functions of LookTests.swift; each has hosts and a first start of its own,
+# so give each a new $TMLS_FOLDER and a simulator without the app.
 set -euo pipefail
 cd "$(dirname "$0")"
 export TMLS_FOLDER=${TMLS_FOLDER:-/tmp/tmls-ui}
 d=$TMLS_FOLDER
 fake=$PWD/../../crates/mobile-core/tests/fake_claude.py
+name=${SIMULATOR:-iPad Pro 11-inch (M5)}
+target="platform=iOS Simulator,name=$name"
+part=${1:?build or the name of a part}
 mkdir -p "$d/shots"
+
+if [ "$part" = build ]; then
+  xcodebuild build-for-testing -quiet -project tmls.xcodeproj -scheme tmls -configuration Release \
+    -derivedDataPath "$d/build" -destination "generic/platform=iOS Simulator" \
+    -onlyUsePackageVersionsFromResolvedFile -skipPackagePluginValidation ARCHS=arm64
+  mkdir -p "$d/products"
+  cp -R "$d/build/Build/Products/" "$d/products/"
+  plutil -p "$d"/products/*.xctestrun | grep -E "ScreenCapture|SystemAttachment" || true
+  echo "built after $SECONDS s"
+  exit
+fi
+tests=$(ls "$d"/products/*.xctestrun)
+# A name without a test would pass with nothing run
+grep -q "func test$part()" tmlsUITests/LookTests.swift || { echo "no part $part"; exit 2; }
 
 # host NAME PORT: an sshd whose tmux server and home folder are its own
 host() {
@@ -90,13 +112,6 @@ defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 export TEST_RUNNER_TMLS_FOLDER=$d TEST_RUNNER_TMLS_USER=$(id -un)
 export TEST_RUNNER_TMLS_DESK=$(ssh-keygen -lf "$d/desk/hostkey.pub" | cut -d' ' -f2)
 export TEST_RUNNER_TMLS_LAPTOP=$(ssh-keygen -lf "$d/laptop/hostkey.pub" | cut -d' ' -f2)
-name=${SIMULATOR:-iPad Pro 11-inch (M5)}
-common=(-project tmls.xcodeproj -scheme tmls -configuration Release -derivedDataPath "$d/build"
-  -destination "platform=iOS Simulator,name=$name" -onlyUsePackageVersionsFromResolvedFile
-  -skipPackagePluginValidation ARCHS=arm64)
-xcodebuild build-for-testing -quiet "${common[@]}"
-echo "built after $SECONDS s"
-# Not during the build: together they took four times as long
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
 xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
@@ -118,12 +133,16 @@ video=$!
   done ) &
 pids="$pids $!"
 failed=0
-xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1200 >"$d/test.log" 2>&1 || failed=1
+# Diagnostics and Xcode's own recording cost minutes; our pictures, recording and log are enough
+xcodebuild test-without-building -xctestrun "$tests" -destination "$target" -only-testing "tmlsUITests/LookTests/test$part" \
+  -resultBundlePath "$d/result.xcresult" -collect-test-diagnostics never -parallel-testing-enabled NO \
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 >"$d/test.log" 2>&1 || failed=1
+grep -E "Running tests|Test Suite 'LookTests' started" "$d/test.log" || true
 kill -INT $video && wait $video || true
 if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"
   exit 1
 fi
-echo "passed after $SECONDS s"
+grep -q "Executed 1 test, with 0 failures" "$d/test.log" || { echo "not exactly one test"; cp "$d/test.log" "$d/shots/"; exit 1; }
+echo "$part passed after $SECONDS s"

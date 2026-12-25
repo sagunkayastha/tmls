@@ -7,13 +7,15 @@ final class LookTests: XCTestCase {
     private let environment = ProcessInfo.processInfo.environment
     private lazy var folder = URL(filePath: environment["TMLS_FOLDER"] ?? "/tmp/tmls-ui")
     private let app = XCUIApplication()
+    /// The first word of the pictures' names
+    private var part = ""
     private var shots = 0
     private var looks = 0
 
     private func shot(_ name: String) throws {
         shots += 1
         try XCUIScreen.main.screenshot().pngRepresentation
-            .write(to: folder.appending(path: "shots/\(String(format: "%02d", shots))-\(name).png"))
+            .write(to: folder.appending(path: "shots/\(part)-\(String(format: "%02d", shots))-\(name).png"))
     }
 
     private func read(_ name: String) -> String? {
@@ -73,7 +75,7 @@ final class LookTests: XCTestCase {
     override func tearDown() async throws {
         guard (testRun?.failureCount ?? 0) > 0 else { return }
         try shot("failed")
-        try app.debugDescription.write(to: folder.appending(path: "shots/failed.txt"), atomically: true, encoding: .utf8)
+        try app.debugDescription.write(to: folder.appending(path: "shots/\(part)-failed.txt"), atomically: true, encoding: .utf8)
     }
 
     /// `more` goes into the port field, which holds 22: the result is the same wherever the cursor is
@@ -88,7 +90,10 @@ final class LookTests: XCTestCase {
         appears(any("addHost"), "the list of hosts")
     }
 
-    func testLookA() throws {
+    /// The first start: two hosts and their questions. Every part begins here, with hosts and a
+    /// simulator of its own.
+    private func connect(_ part: String) throws {
+        self.part = part
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
@@ -120,9 +125,25 @@ final class LookTests: XCTestCase {
         }
         // From here on a fault does not hide the next one
         continueAfterFailure = true
-        try startAndOverview()
+    }
 
-        // A question, its whole command, a message that waits, the answer
+    /// An app that starts in the main chat, without the list
+    private func startInMainChat() {
+        app.buttons["Hosts"].tap()
+        app.staticTexts["Start and overview"].firstMatch.tap()
+        choose("mainSession", "api-refactor on desk")
+        app.navigationBars["Start and overview"].buttons.firstMatch.tap()
+        app.buttons["Done"].tap()
+        app.terminate()
+        app.launch()
+        appears(app.navigationBars["api-refactor"], "the main session")
+        hideKeyboard()
+    }
+
+    /// A question, its whole command, a message that waits, the answer
+    func testQuestion() throws {
+        try connect("question")
+        startInMainChat()
         openSession("api-refactor")
         appears(text("I will move the payment columns"), "the chat")
         let command = any("dialogText")
@@ -177,13 +198,6 @@ final class LookTests: XCTestCase {
         appears(any("terminal"), "the terminal")
         Thread.sleep(forTimeInterval: 3)
         try shot("unclear-terminal")
-
-        openSession("notes-cli")
-        appears(text("It writes three formats"), "the reply with a list")
-        try shot("markdown")
-
-        try savedMessage()
-        try terminal()
     }
 
     /// The simulator always says that it has a real keyboard, so the main chat takes the focus by
@@ -217,7 +231,8 @@ final class LookTests: XCTestCase {
     }
 
     /// The settings of the two halves, the overview, and an app that starts in the main chat
-    private func startAndOverview() throws {
+    func testStart() throws {
+        try connect("start")
         app.buttons["Hosts"].tap()
         app.staticTexts["Start and overview"].firstMatch.tap()
         choose("mainSession", "api-refactor on desk")
@@ -296,7 +311,12 @@ final class LookTests: XCTestCase {
     }
 
     /// Written while the host is away, still there after the app ended, sent once when it is back
-    private func savedMessage() throws {
+    func testSaved() throws {
+        try connect("saved")
+        startInMainChat()
+        openSession("notes-cli")
+        appears(text("It writes three formats"), "the reply with a list")
+        try shot("markdown")
         try tell("away")
         appears(text("Offline, trying again"), "the host is away", within: 40)
         let message = any("message")
@@ -328,13 +348,13 @@ final class LookTests: XCTestCase {
     }
 
     /// Typing, the key row, turning, a dropped connection and the return to the app
-    private func terminal() throws {
+    func testTerminal() throws {
+        try connect("terminal")
         openSession("demo")
         waitUntilGone(app.staticTexts["Connecting…"])
         appears(app.keyboards.firstMatch, "the keyboard")
         Thread.sleep(forTimeInterval: 2)
         try shot("terminal")
-        continueAfterFailure = true
         let landscape = run("stty size", "landscape")
 
         // The key row, from the left esc, ctrl, tab … and from the right two switches and the
