@@ -47,9 +47,21 @@ struct SessionCommands: Commands {
             .keyboardShortcut("t")
             .disabled(app.session(window?.open)?.hasChat != true)
             Divider()
+            // 2 is kept for the board
+            look(.split, "1")
+            look(.questions, "3")
+            Divider()
             Button("Refresh") { app.refresh() }
                 .keyboardShortcut("r")
         }
+    }
+}
+
+extension SessionCommands {
+    private func look(_ look: WindowModel.Look, _ key: KeyEquivalent) -> some View {
+        Button(look.title, systemImage: look.symbol) { withAnimation(.smooth) { window?.show(look) } }
+            .keyboardShortcut(key)
+            .disabled(window == nil || window?.look == look)
     }
 }
 
@@ -58,6 +70,7 @@ struct RootView: View {
     @State private var window: WindowModel
     @State private var toTrust: HostModel?
     @State private var asksTrust = false
+    @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.scenePhase) private var phase
 
     init(app: AppModel, start: SessionID?) {
@@ -74,11 +87,16 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var window = window
-        SplitLook()
+        Group {
+            switch window.look {
+            case .split: SplitLook().transition(change)
+            case .questions: QuestionsLook().transition(change)
+            }
+        }
             .environment(app)
             .environment(window)
             .focusedSceneValue(\.window, window)
-            .sheet(isPresented: $window.showsHosts) { HostsView().environment(app) }
+            .sheet(isPresented: $window.showsHosts) { HostsView().environment(app).environment(window) }
             .alert("New host", isPresented: $asksTrust, presenting: toTrust) { host in
                 Button("Trust this host") { if let key = host.newKey { host.trust(key.key) } }
                 Button("Not now", role: .cancel) { host.distrust() }
@@ -97,6 +115,8 @@ struct RootView: View {
             }
             .onDisappear { window.close() }
     }
+
+    private var change: AnyTransition { calm ? .opacity : .opacity.combined(with: .scale(0.96)) }
 
     /// The host to ask about now. None while the hosts sheet or the question before is up: an
     /// alert that comes at the same moment is lost.

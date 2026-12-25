@@ -3,6 +3,8 @@ import SwiftUI
 /// The question of a session with its answers. Solid, not glass: what it says must be easy to read.
 struct AskCard: View {
     let session: SessionModel
+    /// Without an edge of its own, inside another card
+    var bare = false
     /// Takes the keyboard away, for when it leaves no room for the question
     let makeRoom: () -> Void
     @Environment(WindowModel.self) private var window
@@ -15,8 +17,11 @@ struct AskCard: View {
             card {
                 marked("It waits for an answer", "questionmark.circle.fill", .orange).font(.headline)
                 Text("This question can only be answered in the terminal.").foregroundStyle(.secondary)
-                if window.pane(of: session) != .terminal {
-                    Button { window.show(.terminal, of: session) } label: {
+                if window.pane(of: session) != .terminal || window.open != session.id {
+                    Button {
+                        window.show(.terminal, of: session)
+                        window.open = session.id
+                    } label: {
                         Text("Open terminal").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -60,11 +65,14 @@ struct AskCard: View {
         VStack(alignment: .leading, spacing: 12, content: content)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .padding(18)
+            .padding(bare ? 0 : 18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background, in: .rect(cornerRadius: 26))
-            .overlay { RoundedRectangle(cornerRadius: 26).strokeBorder(.separator) }
-            .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+            .background {
+                if !bare {
+                    RoundedRectangle(cornerRadius: 26).fill(.background).strokeBorder(.separator)
+                        .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+                }
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("question")

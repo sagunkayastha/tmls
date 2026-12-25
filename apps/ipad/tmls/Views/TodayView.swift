@@ -142,7 +142,7 @@ private struct PartView: View {
     }
 }
 
-private struct LineView: View {
+struct LineView: View {
     let part: GroupPart
     let line: GroupLine
     /// Everything is shown whole

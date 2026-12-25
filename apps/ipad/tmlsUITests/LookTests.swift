@@ -154,6 +154,24 @@ final class LookTests: XCTestCase {
         inSight(any("half 1"), "the first half")
         inSight(any("half 2"), "the second half")
         try shot("overview")
+
+        // The other look: the same question on a card, and back
+        any("look").tap()
+        app.buttons["One question at a time"].firstMatch.tap()
+        appears(any("card api-refactor"), "the card")
+        inSight(any("dialogText"), "the command on the card")
+        inSight(app.buttons["Approve"], "the answers on the card")
+        XCTAssertGreaterThan(any("dialogText").frame.height, 60, "Approve without a readable command")
+        Thread.sleep(forTimeInterval: 1)
+        try shot("questions")
+        app.buttons["Later"].tap()
+        appears(any("card greeting"), "the next card")
+        Thread.sleep(forTimeInterval: 1)
+        try shot("questions-next")
+        app.buttons["Open session"].tap()
+        appears(app.navigationBars["greeting"], "the session of the card")
+        Thread.sleep(forTimeInterval: 1)
+        try shot("questions-session")
     }
 
     /// An app that starts in the main chat, without the list

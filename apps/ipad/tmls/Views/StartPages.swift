@@ -14,7 +14,7 @@ struct StartPages: View {
             ScrollViewReader { pages in
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
-                        MainPage(id: main)
+                        PageOrReason(id: main)
                             .containerRelativeFrame(.horizontal)
                             .id(Page.main)
                         OverviewView()
@@ -60,7 +60,8 @@ struct StartPages: View {
     }
 }
 
-private struct MainPage: View {
+/// A session, or why it cannot be shown now
+struct PageOrReason: View {
     let id: SessionID
     @Environment(AppModel.self) private var app
 
@@ -83,8 +84,8 @@ private struct MainPage: View {
                 ProgressView("Connecting to \(host.label)").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else {
-            ContentUnavailableView("No main session", systemImage: "bubble.left",
-                                   description: Text("Its host was removed. Choose another under Hosts, Start and overview."))
+            ContentUnavailableView("Its host was removed", systemImage: "bubble.left",
+                                   description: Text("Choose the main session under Hosts, Start and overview."))
         }
     }
 }

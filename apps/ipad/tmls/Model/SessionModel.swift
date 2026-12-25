@@ -93,7 +93,8 @@ final class SessionModel: Identifiable {
         }
     }
 
-    private var isAnswering: Bool {
+    /// An answer is on its way, or has just arrived
+    var isAnswering: Bool {
         switch answering {
         case .sending, .done: true
         case .no, .failed: false

@@ -3,6 +3,7 @@ import SwiftUI
 /// The hosts, this iPad's key and the log
 struct HostsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(WindowModel.self) private var window
     @Environment(\.dismiss) private var dismiss
     @State private var path: [HostAddress.ID] = []
 
@@ -26,6 +27,9 @@ struct HostsView: View {
                         .accessibilityIdentifier("addHost")
                 }
                 Section {
+                    Picker("Look", selection: Binding(get: { window.look }, set: { window.show($0) })) {
+                        ForEach(WindowModel.Look.allCases, id: \.self) { Text($0.title) }
+                    }
                     NavigationLink("Start and overview") { StartSettings() }
                 } footer: {
                     Text("The session the app opens with, and the two halves of the overview.")

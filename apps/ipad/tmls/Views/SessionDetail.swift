@@ -35,12 +35,14 @@ struct SessionPage: View {
     }
 }
 
-private struct DetailBar: ToolbarContent {
+/// The bar over a session, or over the overview
+struct DetailBar: ToolbarContent {
     let session: SessionModel?
     let app: AppModel
     let window: WindowModel
 
     var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { LookMenu(window: window) }
         if session != nil, let next = app.nextQuestion(after: window.open) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { withAnimation(.smooth) { window.nextQuestion() } } label: {
@@ -73,11 +75,30 @@ private struct DetailBar: ToolbarContent {
                 .frame(width: 120)
             }
         }
-        // Always the last one, so the way there and the way back are in the same place
-        if window.open != nil || app.main != nil {
+        // Always the last one, so the way there and the way back are in the same place. The other
+        // look has the way back on the left.
+        if window.look == .split, window.open != nil || app.main != nil {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) { TurnButton(app: app, window: window) }
         }
+    }
+}
+
+/// The looks; the sessions and what is written stay the same
+struct LookMenu: View {
+    let window: WindowModel
+
+    var body: some View {
+        Menu {
+            Picker("Look", selection: Binding(get: { window.look }, set: { look in withAnimation(.smooth) { window.show(look) } })) {
+                ForEach(WindowModel.Look.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Look", systemImage: "square.on.square")
+        }
+        .tint(.primary)
+        .accessibilityIdentifier("look")
     }
 }
 

@@ -33,6 +33,12 @@ question about the folder in the terminal first.
 - [ ] A message written while the host is away waits, is still there after the app was closed, and goes out once
 - [ ] A host that was saved before this build is still there after the update
 
+## Looks
+- [ ] The button with two squares in the bar, Cmd-1 and Cmd-3, or Hosts > Look: "List and chat" and "One question at a time". The next start has the last one
+- [ ] Back in "List and chat": the same session, the same place, the text in the message box still there
+- [ ] One question at a time: the whole command stands on the card. After an answer the next card comes, and takes a tap only after a moment
+- [ ] Later puts the card at the end; Open session opens its chat; the tiles under the card unfold
+
 ## Chat (Claude sessions)
 - [ ] The chat opens at its end; scrolling up in a long one is smooth
 - [ ] Bold text, code, tables and links are drawn; "Read 4 files, ran 1 command" unfolds
