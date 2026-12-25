@@ -15,6 +15,7 @@ struct ChatPane: View {
 
     /// Wide enough to read, on any width
     static let width: CGFloat = 700
+    private static let writingID = "writing"
 
     var body: some View {
         ScrollView {
@@ -25,6 +26,15 @@ struct ChatPane: View {
                         .equatable()
                         .frame(maxWidth: Self.width, alignment: .leading)
                         .frame(maxWidth: .infinity)
+                }
+                if !session.writing.isEmpty {
+                    MarkdownView(blocks: session.writing)
+                        .frame(maxWidth: Self.width, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                        .id(Self.writingID)
+                        .accessibilityIdentifier(Self.writingID)
+                        .accessibilityAddTraits(.updatesFrequently)
+                        .transition(.opacity)
                 }
             }
             .scrollTargetLayout()
@@ -46,7 +56,7 @@ struct ChatPane: View {
                 }
             }
         }
-        .onChange(of: session.chat.last?.id) { old, new in
+        .onChange(of: session.writing.isEmpty ? session.chat.last?.id : Self.writingID) { old, new in
             // Follow the end only for someone who is there
             if place.wrappedValue == nil || place.wrappedValue == old {
                 withAnimation(.smooth) { place.wrappedValue = new }
@@ -80,6 +90,7 @@ struct ChatPane: View {
             if startsWriting, open == session.id, GCKeyboard.coalesced != nil { writing = true }
         }
         .task(id: session.row.chat) { await session.followChat() }
+        .task { await session.readAlong() }
     }
 
     private var place: Binding<String?> {

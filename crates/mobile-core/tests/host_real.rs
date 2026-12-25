@@ -17,6 +17,7 @@ struct Told {
     log: Vec<String>,
     states: Vec<HostState>,
     rows: Vec<SessionRow>,
+    writing: Vec<(String, String)>,
 }
 
 #[derive(Default)]
@@ -47,6 +48,9 @@ impl HostListener for App {
     }
     fn sessions(&self, rows: Vec<SessionRow>) {
         self.change(|t| t.rows = rows);
+    }
+    fn writing(&self, name: String, text: String) {
+        self.change(|t| t.writing.push((name, text)));
     }
 }
 
@@ -183,6 +187,18 @@ fn the_host_tells_what_changed() {
     let waited = waits(&chat, Duration::from_secs(3)).expect("told of the message");
     assert!(waited < Duration::from_secs(2), "{waited:?}");
     assert!(now(chat.refresh()).unwrap().is_some());
+
+    // Nobody read along so far
+    assert!(app.0.lock().unwrap().writing.is_empty());
+    app.row("notes", SessionState::Done);
+    link.read_along(vec!["notes".into()]);
+    assert_eq!(now(link.send("notes".into(), row.pane.clone(), "Again".into())), Ok(()));
+    let told = app.wait("the reply as it is written, then its end", |t| {
+        t.writing.last().is_some_and(|(_, text)| text.is_empty()).then_some(t.writing.clone())
+            .filter(|told| told.iter().any(|(_, text)| text == "You wrote 5 characters. Noted."))
+    });
+    assert!(told.iter().all(|(name, _)| name == "notes"));
+    assert!(told.iter().any(|(_, text)| text == "You wrote" || text == "You wrote 5" || text == "You"), "{told:?}");
 
     // A new session shows by itself, and nothing of the watcher stays behind
     ok(host.tmux().args(["new-session", "-d", "-s", "later", "sh"]));

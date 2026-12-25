@@ -170,8 +170,13 @@ try:
             typed(wish)
             status("busy")
             draw("✻ Thinking… (1s · esc to interrupt)", "", "RULE", "❯ ", "RULE")
-            time.sleep(1.5)
-            said(f"You wrote {len(wish)} characters. Noted.")
+            time.sleep(0.5)
+            answer = f"You wrote {len(wish)} characters. Noted."
+            words = answer.split()
+            for n in range(1, len(words) + 1):
+                draw("● " + " ".join(words[:n]), "", "✻ Thinking… (2s · esc to interrupt)", "", "RULE", "❯ ", "RULE")
+                time.sleep(0.6)
+            said(answer)
             box("Noted.")
             text = ""
         elif text and not text.startswith("\033[200~"):

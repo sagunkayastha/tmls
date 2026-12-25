@@ -34,6 +34,8 @@ final class SessionModel: Identifiable {
     private(set) var answering = Answering.no
     private(set) var chat: [ChatBlock] = []
     private(set) var chatLoaded = false
+    /// The reply Claude is writing, which the chat does not have yet
+    private(set) var writing: [MarkdownBlock] = []
     private(set) var outgoing: [Outgoing] = []
     var draft: String { didSet { if draft != oldValue { saveDraft() } } }
 
@@ -45,6 +47,10 @@ final class SessionModel: Identifiable {
     /// Which reading of the chat is on the screen, of how many
     @ObservationIgnored private var shown = 0
     @ObservationIgnored private var readings = 0
+    /// The last word from the screen, and what `writing` shows of it
+    @ObservationIgnored private var written = ""
+    @ObservationIgnored private var writingText = ""
+    @ObservationIgnored private var lastReplies: [String] = []
     @ObservationIgnored private var looking = false
     /// The user's messages that the chat has shown
     @ObservationIgnored private var read: Set<String> = []
@@ -215,6 +221,33 @@ final class SessionModel: Identifiable {
 
     // MARK: chat
 
+    /// Shows the reply while Claude writes it, for as long as a view shows the chat
+    func readAlong() async {
+        guard isClaude else { return }
+        host.readAlong(row.name, true)
+        defer { host.readAlong(row.name, false) }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+    }
+
+    func writes(_ text: String) {
+        written = text
+        if inChat(text) {
+            writing = []
+        } else {
+            Task {
+                // A complete reply leaves the screen a moment before the chat has it
+                if text.isEmpty { try? await Task.sleep(for: .seconds(2)) }
+                let blocks = await preparer.blocks(of: text)
+                guard written == text, !inChat(text) else { return }
+                (writing, writingText) = (blocks, text)
+            }
+        }
+    }
+
+    private func inChat(_ text: String) -> Bool {
+        lastReplies.contains { sameReply(reply: $0, writing: text) }
+    }
+
     /// Reads on while a view shows the chat; ends with the view's task.
     func followChat() async {
         while !Task.isCancelled {
@@ -234,6 +267,7 @@ final class SessionModel: Identifiable {
             // Another conversation in the same session
             (reader, readerID) = (link.chat(id: id), id)
             (chat, chatLoaded, read) = ([], false, [])
+            (writing, written, writingText, lastReplies) = ([], "", "", [])
             readerLink = link
         } else if readerLink !== link {
             // The host was connected again by hand
@@ -250,6 +284,9 @@ final class SessionModel: Identifiable {
             // Meanwhile another conversation, or a newer reading of this one
             guard readerID == id, reading > shown else { return true }
             (chat, shown) = (blocks, reading)
+            // In the same moment, so that the reply neither goes nor shows twice
+            lastReplies = items.filter { $0.kind == .reply }.suffix(5).map(\.text)
+            if inChat(writingText) { writing = [] }
             // One message in the chat stands for one that was sent. The first time the chat is
             // read it holds old ones too, which say nothing about one that is still going out
             let first = !chatLoaded
@@ -283,6 +320,8 @@ extension ActError {
 /// Makes a chat's blocks away from the main thread, each reply once
 actor ChatPreparer {
     private var replies: [String: (text: String, blocks: [MarkdownBlock])] = [:]
+
+    func blocks(of text: String) -> [MarkdownBlock] { MarkdownBlock.blocks(of: text) }
 
     func blocks(of items: [ChatItem]) -> [ChatBlock] {
         var kept: [String: (text: String, blocks: [MarkdownBlock])] = [:]

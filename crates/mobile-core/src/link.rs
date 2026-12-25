@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use client_core::detect::{self, AgentState};
-use client_core::{HostSnapshot, KITTY, LISTING_SCRIPT, Seen, SessionInfo, SessionKey, Status, tmux};
+use client_core::{HostSnapshot, KITTY, LISTING_SCRIPT, Seen, SessionInfo, SessionKey, Status, Tool, tmux};
 use russh::ChannelMsg;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc, watch};
@@ -85,6 +85,8 @@ pub trait HostListener: Send + Sync {
     fn log(&self, line: String);
     fn state(&self, state: HostState);
     fn sessions(&self, rows: Vec<SessionRow>);
+    /// The reply Claude is writing in a session, as far as it is; empty when it writes none
+    fn writing(&self, name: String, text: String);
 }
 
 #[derive(Debug, PartialEq, uniffi::Error)]
@@ -138,7 +140,7 @@ enum Order {
     List,
     Active(bool),
     Front(Option<String>),
-    /// Another set of chats is followed
+    /// Another set of chats or replies is followed
     Chats,
 }
 
@@ -161,6 +163,8 @@ struct Shared {
     connection: Mutex<Option<Arc<Connection>>>,
     list: Mutex<List>,
     chats: Mutex<HashMap<String, Followed>>,
+    /// See [`HostLink::read_along`]
+    along: Mutex<Vec<String>>,
     /// Whether the host is asked again and again, as nothing there tells what changed
     asks: AtomicBool,
 }
@@ -181,6 +185,17 @@ impl Shared {
         let mut ids: Vec<String> = chats.keys().cloned().collect();
         ids.sort();
         ids
+    }
+
+    /// The sessions that write a reply now which somebody reads, with their panes
+    fn writers(&self) -> Vec<(String, String)> {
+        let along = self.along.lock().unwrap().clone();
+        let list = self.list.lock().unwrap();
+        let sessions = list.last.iter().flat_map(|snapshot| &snapshot.sessions);
+        sessions
+            .filter(|s| s.key.host == HOST && s.tool == Tool::Claude && s.status == Status::Running && along.contains(&s.key.name))
+            .filter_map(|s| Some((s.key.name.clone(), s.pane.clone()?)))
+            .collect()
     }
 
     /// Whoever follows `id`, or any chat, reads it now
@@ -388,6 +403,12 @@ impl HostLink {
     /// The session the user is looking at: it never counts as unread or as done unseen
     pub fn set_front(&self, name: Option<String>) {
         let _ = self.orders.send(Order::Front(name));
+    }
+
+    /// The sessions whose replies are shown while Claude writes them
+    pub fn read_along(&self, names: Vec<String>) {
+        *self.shared.along.lock().unwrap() = names;
+        let _ = self.orders.send(Order::Chats);
     }
 
     pub fn close(&self) {
@@ -623,14 +644,18 @@ async fn watch_host(
     }
     let (mut output, stdin) = channel.split();
     let (mut buffer, mut text) = (Vec::new(), String::new());
-    let mut chats = Vec::new();
+    let (mut chats, mut writers) = (Vec::new(), Vec::new());
     let mut heard = Instant::now();
     let mut watching = false;
     let result = loop {
-        let followed = shared.followed();
-        if followed != chats {
-            chats = followed;
-            let order = serde_json::json!({ "chats": chats }).to_string() + "\n";
+        let now = (shared.followed(), shared.writers());
+        if now != (chats.clone(), writers.clone()) {
+            for (name, _) in writers.iter().filter(|writer| !now.1.contains(writer)) {
+                listener.writing(name.clone(), String::new());
+            }
+            (chats, writers) = now;
+            let screens: Vec<&String> = writers.iter().map(|(_, pane)| pane).collect();
+            let order = serde_json::json!({ "chats": chats, "screens": screens }).to_string() + "\n";
             if stdin.data_bytes(order.into_bytes()).await.is_err() {
                 break Watched::Failed;
             }
@@ -647,6 +672,11 @@ async fn watch_host(
                             text = list.to_string();
                         } else if let (Some(clock), Some((_, rest))) = (said["beat"].as_u64(), text.split_once('\n')) {
                             text = format!("{clock}\n{rest}");
+                        } else if let (Some(pane), Some(block)) = (said["screen"].as_str(), said["text"].as_str()) {
+                            for (name, _) in writers.iter().filter(|(_, p)| p == pane) {
+                                listener.writing(name.clone(), crate::writing::reply(block));
+                            }
+                            continue;
                         } else {
                             shared.grown(said["chat"].as_str());
                             continue;
@@ -682,6 +712,9 @@ async fn watch_host(
             },
         }
     };
+    for (name, _) in writers {
+        listener.writing(name, String::new());
+    }
     // Its end: it stops when its input does
     let _ = timeout(CHECK_LIMIT, async {
         let _ = stdin.eof().await;

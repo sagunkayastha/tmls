@@ -841,6 +841,11 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func look(name: String, pane: String?) async throws  -> Look
     
     /**
+     * The sessions whose replies are shown while Claude writes them
+     */
+    func readAlong(names: [String]) 
+    
+    /**
      * Lists now, or connects now
      */
     func refresh() 
@@ -1027,6 +1032,18 @@ open func look(name: String, pane: String?)async throws  -> Look  {
 }
     
     /**
+     * The sessions whose replies are shown while Claude writes them
+     */
+open func readAlong(names: [String])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_mobile_core_fn_method_hostlink_read_along(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(names),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Lists now, or connects now
      */
 open func refresh()  {try! rustCall() {
@@ -1141,6 +1158,11 @@ public protocol HostListener: AnyObject, Sendable {
     
     func sessions(rows: [SessionRow]) 
     
+    /**
+     * The reply Claude is writing in a session, as far as it is; empty when it writes none
+     */
+    func writing(name: String, text: String) 
+    
 }
 /**
  * Called from a background thread, in order.
@@ -1221,6 +1243,19 @@ open func sessions(rows: [SessionRow])  {try! rustCall() {
     uniffi_mobile_core_fn_method_hostlistener_sessions(
             self.uniffiCloneHandle(),
         FfiConverterSequenceTypeSessionRow.lower(rows),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The reply Claude is writing in a session, as far as it is; empty when it writes none
+     */
+open func writing(name: String, text: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_mobile_core_fn_method_hostlistener_writing(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 }
 }
@@ -1320,6 +1355,35 @@ fileprivate struct UniffiCallbackInterfaceHostListener {
                 }
                 return uniffiObj.sessions(
                      rows: try FfiConverterSequenceTypeSessionRow.lift(rows)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        writing: { (
+            uniffiHandle: UInt64,
+            name: RustBuffer,
+            text: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let name = name
+            nonisolated(unsafe) let text = text
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeHostListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.writing(
+                     name: try FfiConverterString.lift(name),
+                     text: try FfiConverterString.lift(text)
                 )
             }
 
@@ -3939,6 +4003,18 @@ public func generateKey(comment: String)throws  -> KeyPair  {
     )
 })
 }
+/**
+ * Whether `writing`, from the screen, is the beginning of `reply`, from the conversation's file
+ */
+public func sameReply(reply: String, writing: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_mobile_core_fn_func_same_reply(
+        FfiConverterString.lower(reply),
+        FfiConverterString.lower(writing),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -3956,6 +4032,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_mobile_core_checksum_func_generate_key() != 14124) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_func_same_reply() != 29254) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_listener_log() != 32359) {
@@ -3994,6 +4073,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_method_hostlink_look() != 60297) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_mobile_core_checksum_method_hostlink_read_along() != 25130) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_mobile_core_checksum_method_hostlink_refresh() != 9180) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4013,6 +4095,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlistener_sessions() != 64461) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlistener_writing() != 47985) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_session_check() != 25839) {

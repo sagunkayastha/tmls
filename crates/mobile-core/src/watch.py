@@ -2,7 +2,8 @@
 #   {"list": TEXT}   the text client-core's LISTING_SCRIPT prints, made with far fewer processes
 #   {"beat": CLOCK}  the last list still holds, at this time
 #   {"chat": ID}     this conversation's file has grown
-# Reads from stdin: {"chats": [ID, ...]} which conversations to watch, or {"now": 1} for a list.
+#   {"screen": PANE, "text": TEXT}   the last block on this Claude's screen, from its dot on
+# Reads from stdin: {"screens": [PANE, ...]} whose blocks to send, {"chats": [ID, ...]} which conversations to watch, or {"now": 1} for a list.
 # It ends with its stdin. It only reads. argv[1]: the agents' process names, with | between them.
 import ctypes, glob, json, os, re, select, struct, subprocess, sys, time
 
@@ -11,6 +12,7 @@ CLAUDE = os.path.join(os.path.expanduser("~"), ".claude")
 SESSIONS = os.path.join(CLAUDE, "sessions")
 LOOK = 3.0  # tmux is asked this often
 SOFT = 10.0  # a change of screens and output times only waits this long
+READ = 0.4  # a screen that is read along
 BEAT = 10.0  # a line this often in any case: the app sees that the watcher lives
 MARK = "tmls-%d-%d " % (os.getpid(), time.time_ns())
 
@@ -169,9 +171,26 @@ class Claude:
         return text
 
 
+def block(pane):
+    """The last block of a Claude's screen: a dot, then lines that are indented"""
+    code, out = run("tmux", "-u", "capture-pane", "-p", "-S", "-150", "-t", pane)
+    lines = out.splitlines()
+    starts = [at for at, line in enumerate(lines) if line[:1] in ("\u25cf", "\u23fa")]
+    if code or not starts:
+        return ""
+    end = starts[-1] + 1
+    while end < len(lines) and (not lines[end] or lines[end][0] == " "):
+        end += 1
+    # The user wrote since then: it is an old one
+    if any(re.match("[\u276f>] *[^ ]", line) for line in lines[end:]):
+        return ""
+    return "\n".join(lines[starts[-1]:end]).rstrip()
+
+
 def main():
     changes, tmux, claude = Changes(), Tmux(), Claude()
     chats, sizes, orders = [], {}, b""
+    screens, blocks, read_at = [], {}, 0
     sent, sent_at, listed_at, look_at, now = None, 0, 0, 0, True
     files = claude.files()
     while True:
@@ -213,7 +232,14 @@ def main():
                     say(chat=chat)
                 sizes[chat] = size
 
-        wait = max(0, look_at - time.monotonic())
+        if screens and clock >= read_at:
+            for pane in screens:
+                text = block(pane)
+                if blocks.get(pane) != text:
+                    say(screen=pane, text=text)
+                    blocks[pane] = text
+            read_at = clock + READ
+        wait = max(0, (min(look_at, read_at) if screens else look_at) - time.monotonic())
         ready = select.select([0] + ([changes.fd] if changes.fd is not None else []), [], [],
                               wait if changes.fd is not None else min(wait, 0.5))[0]
         if 0 in ready:
@@ -224,6 +250,9 @@ def main():
             for line in lines:
                 order = json.loads(line)
                 now = now or "now" in order
+                if "screens" in order:
+                    screens = order["screens"]
+                    blocks = {pane: text for pane, text in blocks.items() if pane in screens}
                 if "chats" in order:
                     for chat in set(chats) - set(order["chats"]):
                         sizes.pop(chat, None)

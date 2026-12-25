@@ -29,6 +29,8 @@ final class HostModel: Identifiable {
     /// Calls from an older link are ignored
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var front: String?
+    /// The sessions whose replies are read as Claude writes them, and by how many views
+    @ObservationIgnored private var along: [String: Int] = [:]
 
     init(address: HostAddress, app: AppModel) {
         id = address.id
@@ -59,6 +61,7 @@ final class HostModel: Identifiable {
         state = .connecting
         let link = HostLink.start(login: login, listener: HostEvents(model: self, generation: generation))
         link.setFront(name: front)
+        link.readAlong(names: Array(along.keys))
         self.link = link
     }
 
@@ -110,6 +113,12 @@ final class HostModel: Identifiable {
         link?.setFront(name: name)
     }
 
+    func readAlong(_ name: String, _ on: Bool) {
+        let count = along[name, default: 0] + (on ? 1 : -1)
+        along[name] = count > 0 ? count : nil
+        link?.readAlong(names: Array(along.keys))
+    }
+
     // MARK: from the link
 
     fileprivate func logged(_ line: String) { app.log.add(line) }
@@ -119,6 +128,11 @@ final class HostModel: Identifiable {
         let cameUp = state == .online && self.state != .online
         self.state = state
         if cameUp { app.readGroups() }
+    }
+
+    fileprivate func writes(_ generation: Int, _ name: String, _ text: String) {
+        guard generation == self.generation else { return }
+        sessions.first { $0.row.name == name }?.writes(text)
     }
 
     fileprivate func listed(_ generation: Int, _ rows: [SessionRow]) {
@@ -153,6 +167,7 @@ private final class HostEvents: HostListener, @unchecked Sendable {
     func log(line: String) { onMain { $0.logged(line) } }
     func state(state: HostState) { onMain { [generation] in $0.changed(generation, to: state) } }
     func sessions(rows: [SessionRow]) { onMain { [generation] in $0.listed(generation, rows) } }
+    func writing(name: String, text: String) { onMain { [generation] in $0.writes(generation, name, text) } }
 }
 
 extension CloseReason {

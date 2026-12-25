@@ -12,6 +12,7 @@ mod dialog;
 mod home;
 mod link;
 mod session;
+mod writing;
 
 pub use chat::{ChatItem, ChatKind};
 pub use dialog::{Asking, Choice, Dialog};
