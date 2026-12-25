@@ -31,6 +31,9 @@ final class AppModel {
         }
         loadKey()
         for address in savedAddresses() { add(address) }
+        // The first version's host gets its id here: kept, or the start page and the overview,
+        // which name hosts by id, lose it at the next start
+        if defaults.data(forKey: "hosts") == nil, !hosts.isEmpty { saveAddresses() }
         // Also while a chat is open: its bar shows how much waits
         Task { [weak self] in
             while let self {
