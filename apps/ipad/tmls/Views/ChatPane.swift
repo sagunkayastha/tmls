@@ -270,6 +270,7 @@ private struct ToolCard: View {
 /// Messages on their way
 private struct OutgoingList: View {
     let session: SessionModel
+    @Environment(WindowModel.self) private var window
 
     var body: some View {
         ForEach(session.outgoing) { message in
@@ -280,6 +281,9 @@ private struct OutgoingList: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if message.state != .sending, message.state != .sent {
+                    if message.meetsDraft {
+                        Button("Open terminal") { window.show(.terminal, of: session) }.accessibilityIdentifier("openDraft")
+                    }
                     Button("Send now") { session.send(message.id) }
                         .disabled(session.asking != .nothing || session.hostState != .online)
                     Button("Edit", systemImage: "pencil") { session.edit(message.id) }.labelStyle(.iconOnly)

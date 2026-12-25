@@ -9,6 +9,8 @@ struct SessionID: Codable, Hashable {
 /// A message on its way: written while Claude works or asks, or sent and not yet in the chat.
 struct Outgoing: Identifiable, Equatable {
     enum State: Equatable { case queued, sending, sent, failed(String) }
+    /// It waits only because words stand in the box, which the terminal shows
+    var meetsDraft: Bool { state == .failed(ActError.Draft.words) }
     let id = UUID()
     let text: String
     /// The conversation it was written for
@@ -75,7 +77,7 @@ final class SessionModel: Identifiable {
 
     /// The host object, for a terminal of its own
     func terminalTarget() -> Target? {
-        host.login().map { Target(login: $0, session: row.name) }
+        host.login().map { Target(login: $0, session: row.name, command: row.attach) }
     }
 
     private func saveDraft() {
@@ -361,6 +363,8 @@ extension ActError {
         case .NoMessageBox: "Its message box is not on the screen. Use the terminal."
         case .BadInput: "This cannot be sent."
         case .NotThere: "The host has no such file now."
+        case .Draft: "A draft is in its box"
+        case .Elsewhere: "This session runs on another computer; its files cannot be opened here yet."
         }
     }
 }

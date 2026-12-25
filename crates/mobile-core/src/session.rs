@@ -75,7 +75,7 @@ async fn run(
     mut commands: mpsc::UnboundedReceiver<Command>,
     listener: Arc<dyn Listener>,
 ) -> CloseReason {
-    let command = match attach_command(&target.session) {
+    let command = match target.command.map_or_else(|| attach_command(&target.session), Ok) {
         Ok(command) => command,
         Err(reason) => return reason,
     };

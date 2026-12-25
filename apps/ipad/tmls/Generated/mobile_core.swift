@@ -2867,6 +2867,10 @@ public struct SessionRow: Equatable, Hashable {
      * Claude's own pane, for the actions
      */
     public var pane: String?
+    /**
+     * The command that shows it, for a session tmux on this host does not have ([`crate::Target`])
+     */
+    public var attach: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2888,7 +2892,10 @@ public struct SessionRow: Equatable, Hashable {
          */chat: String?, 
         /**
          * Claude's own pane, for the actions
-         */pane: String?) {
+         */pane: String?, 
+        /**
+         * The command that shows it, for a session tmux on this host does not have ([`crate::Target`])
+         */attach: String?) {
         self.name = name
         self.state = state
         self.reason = reason
@@ -2899,6 +2906,7 @@ public struct SessionRow: Equatable, Hashable {
         self.unread = unread
         self.chat = chat
         self.pane = pane
+        self.attach = attach
     }
 
     
@@ -2926,7 +2934,8 @@ public struct FfiConverterTypeSessionRow: FfiConverterRustBuffer {
                 quiet: FfiConverterOptionUInt64.read(from: &buf), 
                 unread: FfiConverterBool.read(from: &buf), 
                 chat: FfiConverterOptionString.read(from: &buf), 
-                pane: FfiConverterOptionString.read(from: &buf)
+                pane: FfiConverterOptionString.read(from: &buf), 
+                attach: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -2941,6 +2950,7 @@ public struct FfiConverterTypeSessionRow: FfiConverterRustBuffer {
         FfiConverterBool.write(value.unread, into: &buf)
         FfiConverterOptionString.write(value.chat, into: &buf)
         FfiConverterOptionString.write(value.pane, into: &buf)
+        FfiConverterOptionString.write(value.attach, into: &buf)
     }
 }
 
@@ -2969,15 +2979,23 @@ public struct Target: Equatable, Hashable {
      * tmux session name, matched exactly
      */
     public var session: String
+    /**
+     * What shows it instead of tmux here ([`SessionRow::attach`])
+     */
+    public var command: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(login: Login, 
         /**
          * tmux session name, matched exactly
-         */session: String) {
+         */session: String, 
+        /**
+         * What shows it instead of tmux here ([`SessionRow::attach`])
+         */command: String?) {
         self.login = login
         self.session = session
+        self.command = command
     }
 
     
@@ -2997,13 +3015,15 @@ public struct FfiConverterTypeTarget: FfiConverterRustBuffer {
         return
             try Target(
                 login: FfiConverterTypeLogin.read(from: &buf), 
-                session: FfiConverterString.read(from: &buf)
+                session: FfiConverterString.read(from: &buf), 
+                command: FfiConverterOptionString.read(from: &buf)
         )
     }
 
     public static func write(_ value: Target, into buf: inout [UInt8]) {
         FfiConverterTypeLogin.write(value.login, into: &buf)
         FfiConverterString.write(value.session, into: &buf)
+        FfiConverterOptionString.write(value.command, into: &buf)
     }
 }
 
@@ -3054,6 +3074,14 @@ enum ActError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      * The host has no such file
      */
     case NotThere
+    /**
+     * Words that were not sent stand in its message box
+     */
+    case Draft
+    /**
+     * Not for a session that runs on another computer than the host
+     */
+    case Elsewhere
 
     
 
@@ -3092,6 +3120,8 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
         case 5: return .NoMessageBox
         case 6: return .BadInput
         case 7: return .NotThere
+        case 8: return .Draft
+        case 9: return .Elsewhere
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3131,6 +3161,14 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
         
         case .NotThere:
             writeInt(&buf, Int32(7))
+        
+        
+        case .Draft:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .Elsewhere:
+            writeInt(&buf, Int32(9))
         
         }
     }

@@ -77,7 +77,7 @@ impl Host {
             private_key: self.key.private_key.clone(),
             host_key,
         };
-        Target { login, session: "work".into() }
+        Target { login, session: "work".into(), command: None }
     }
 
     pub fn accepted(&self) -> Target {

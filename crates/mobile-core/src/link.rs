@@ -15,6 +15,7 @@ use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 
 use crate::chat::{Conversation, read_script};
 use crate::connection::{CHECK_LIMIT, Connection, RUNTIME, exec, quote, reach};
+use crate::elsewhere::{Elsewhere, Program, READ_CONFIG, has_draft, programs};
 use crate::{Asking, ChatItem, CloseReason, Dialog, GroupFiles, HostFile, Login, dialog, files, home};
 
 const LIST_EVERY: Duration = Duration::from_secs(5);
@@ -77,6 +78,8 @@ pub struct SessionRow {
     pub chat: Option<String>,
     /// Claude's own pane, for the actions
     pub pane: Option<String>,
+    /// The command that shows it, for a session tmux on this host does not have ([`crate::Target`])
+    pub attach: Option<String>,
 }
 
 /// Called from a background thread, in order.
@@ -104,6 +107,10 @@ pub enum ActError {
     BadInput,
     /// The host has no such file
     NotThere,
+    /// Words that were not sent stand in its message box
+    Draft,
+    /// Not for a session that runs on another computer than the host
+    Elsewhere,
 }
 
 impl std::fmt::Display for ActError {
@@ -155,7 +162,11 @@ struct Followed {
 #[derive(Default)]
 struct List {
     seen: Seen,
+    /// As the host printed it
+    listed: Option<HostSnapshot>,
+    /// As the app sees it
     last: Option<HostSnapshot>,
+    elsewhere: Vec<Elsewhere>,
     /// The session the user has in front of them
     front: Option<String>,
 }
@@ -169,9 +180,23 @@ struct Shared {
     along: Mutex<Vec<String>>,
     /// Whether the host is asked again and again, as nothing there tells what changed
     asks: AtomicBool,
+    /// The app is in the background
+    asleep: AtomicBool,
+    /// The sessions elsewhere are asked for now
+    nudge: Notify,
 }
 
 impl Shared {
+    /// The program that has the session, if it is not on the host itself
+    fn program(&self, name: &str) -> Option<Program> {
+        let list = self.list.lock().unwrap();
+        list.elsewhere.iter().find(|one| one.shown && one.program.main == name).map(|one| one.program.clone())
+    }
+
+    fn program_of_chat(&self, id: &str) -> Option<Program> {
+        self.list.lock().unwrap().elsewhere.iter().find(|one| one.has_chat(id)).map(|one| one.program.clone())
+    }
+
     fn follow(&self, id: &str) -> watch::Receiver<u64> {
         let mut chats = self.chats.lock().unwrap();
         let now = Instant::now();
@@ -194,7 +219,10 @@ impl Shared {
         let along = self.along.lock().unwrap().clone();
         let list = self.list.lock().unwrap();
         let sessions = list.last.iter().flat_map(|snapshot| &snapshot.sessions);
+        let elsewhere = |name: &str| list.elsewhere.iter().any(|one| one.shown && one.program.main == name);
         sessions
+            // The host's watcher has no screen of theirs
+            .filter(|s| !elsewhere(&s.key.name))
             .filter(|s| s.key.host == HOST && s.tool == Tool::Claude && s.status == Status::Running && along.contains(&s.key.name))
             .filter_map(|s| Some((s.key.name.clone(), s.pane.clone()?)))
             .collect()
@@ -218,7 +246,7 @@ impl Shared {
             HostState::NoList { detail: snapshot.error.clone().unwrap_or_default() }
         };
         if snapshot.online {
-            self.list.lock().unwrap().last = Some(snapshot);
+            self.list.lock().unwrap().listed = Some(snapshot);
             self.publish(listener);
         }
         if shown.as_ref() != Some(&state) {
@@ -228,14 +256,24 @@ impl Shared {
         }
     }
 
+    /// Lists now, here and elsewhere
+    fn ask(&self, orders: &mpsc::UnboundedSender<Order>) {
+        let _ = orders.send(Order::List);
+        self.nudge.notify_one();
+    }
+
     fn connection(&self) -> Result<Arc<Connection>, ActError> {
         self.connection.lock().unwrap().clone().ok_or(ActError::NotConnected)
     }
 
     fn publish(&self, listener: &Arc<dyn HostListener>) {
         let mut list = self.list.lock().unwrap();
-        let List { seen, last, front } = &mut *list;
-        let Some(snapshot) = last else { return };
+        let List { seen, listed, last, front, elsewhere } = &mut *list;
+        let Some(listed) = listed else { return };
+        let snapshot = last.insert(listed.clone());
+        for one in elsewhere.iter_mut() {
+            one.put_into(snapshot);
+        }
         seen.apply(snapshot);
         if let Some(name) = front {
             let key = key(name);
@@ -245,7 +283,10 @@ impl Shared {
         }
         seen.forget_missing(snapshot);
         // Claude outside tmux has nothing to attach to or to type into
-        let rows = snapshot.sessions.iter().filter(|s| s.key.host != KITTY).map(|s| row(s, seen)).collect();
+        let rows = snapshot.sessions.iter().filter(|s| s.key.host != KITTY).map(|s| {
+            let program = elsewhere.iter().find(|one| one.shown && one.program.main == s.key.name);
+            SessionRow { attach: program.map(|one| one.program.attach()), ..row(s, seen) }
+        }).collect();
         drop(list);
         listener.sessions(rows);
     }
@@ -273,6 +314,7 @@ fn row(session: &SessionInfo, seen: &Seen) -> SessionRow {
         unread: seen.unread(&session.key),
         chat: session.session_id.clone(),
         pane: session.pane.clone(),
+        attach: None,
     }
 }
 
@@ -282,8 +324,13 @@ fn on_host(mut argv: Vec<String>) -> String {
 }
 
 /// `script` read by sh, whatever the user's own shell is
-fn sh(script: &str) -> String {
+pub(crate) fn sh(script: &str) -> String {
     format!("sh -c {}", quote(script))
+}
+
+/// `script` where the session is
+fn there(program: &Option<Program>, script: &str) -> String {
+    program.as_ref().map_or_else(|| sh(script), |program| program.script(script))
 }
 
 /// Runs on the network threads, and to its end even when the caller stops waiting
@@ -311,12 +358,12 @@ struct Pane {
 }
 
 impl Pane {
-    async fn read(connection: &Connection, target: &str) -> Result<Pane, ActError> {
+    async fn read(connection: &Connection, program: &Option<Program>, target: &str) -> Result<Pane, ActError> {
         let t = quote(target);
         let script = format!(
             "tmux -u display-message -p -t {t} '#{{pane_current_command}}' && tmux -u display-message -p -t {t} '#{{pane_title}}' && tmux -u capture-pane -p -t {t}"
         );
-        let out = run(connection, &sh(&script), Vec::new(), ACT_LIMIT).await?;
+        let out = run(connection, &there(program, &script), Vec::new(), ACT_LIMIT).await?;
         let mut parts = out.splitn(3, '\n').map(str::to_string);
         let mut next = || parts.next().unwrap_or_default();
         Ok(Pane { command: next(), title: next(), screen: next() })
@@ -355,8 +402,8 @@ impl Pane {
     }
 }
 
-async fn still_up(connection: &Connection, target: &str, seen: &Dialog) -> Result<bool, ActError> {
-    Ok(dialog::permission(&Pane::read(connection, target).await?.screen).as_ref() == Some(seen))
+async fn still_up(connection: &Connection, program: &Option<Program>, target: &str, seen: &Dialog) -> Result<bool, ActError> {
+    Ok(dialog::permission(&Pane::read(connection, program, target).await?.screen).as_ref() == Some(seen))
 }
 
 /// `text` as a message: no control characters but line ends and tabs. An escape sequence in it
@@ -397,12 +444,14 @@ impl HostLink {
 
     /// Lists now, or connects now
     pub fn refresh(&self) {
-        let _ = self.orders.send(Order::List);
+        self.shared.ask(&self.orders);
     }
 
     /// False while the app is in the background: no list, no new connection
     pub fn set_active(&self, active: bool) {
+        self.shared.asleep.store(!active, Ordering::Relaxed);
         let _ = self.orders.send(Order::Active(active));
+        self.shared.nudge.notify_one();
     }
 
     /// The session the user is looking at: it never counts as unread or as done unseen
@@ -423,7 +472,8 @@ impl HostLink {
     /// What a Claude session shows right now
     pub async fn look(&self, name: String, pane: Option<String>) -> Result<Look, ActError> {
         let connection = self.shared.connection()?;
-        finish(async move { Ok(Pane::read(&connection, &tmux::pane_target(&key(&name), pane.as_deref())).await?.look()) })
+        let program = self.shared.program(&name);
+        finish(async move { Ok(Pane::read(&connection, &program, &tmux::pane_target(&key(&name), pane.as_deref())).await?.look()) })
             .await
     }
 
@@ -435,25 +485,26 @@ impl HostLink {
             Answer::No => client_core::approve::NO_KEY.to_string(),
         };
         let connection = self.shared.connection()?;
-        let orders = self.orders.clone();
+        let program = self.shared.program(&name);
+        let (orders, shared) = (self.orders.clone(), self.shared.clone());
         finish(async move {
             let key = key(&name);
             let target = tmux::pane_target(&key, pane.as_deref());
-            if !still_up(&connection, &target, &seen).await? {
-                let _ = orders.send(Order::List);
+            if !still_up(&connection, &program, &target, &seen).await? {
+                shared.ask(&orders);
                 return Ok(Answered::Changed);
             }
             let press = on_host(tmux::send_keys_argv(&key, pane.as_deref(), &keys, NOT_HERE));
-            run(&connection, &press, Vec::new(), ACT_LIMIT).await?;
+            run(&connection, &there(&program, &press), Vec::new(), ACT_LIMIT).await?;
             let mut answered = Answered::Unconfirmed;
             for _ in 0..10 {
                 sleep(Duration::from_millis(200)).await;
-                if !still_up(&connection, &target, &seen).await? {
+                if !still_up(&connection, &program, &target, &seen).await? {
                     answered = Answered::Done;
                     break;
                 }
             }
-            let _ = orders.send(Order::List);
+            shared.ask(&orders);
             Ok(answered)
         })
         .await
@@ -463,13 +514,20 @@ impl HostLink {
     pub async fn send(&self, name: String, pane: Option<String>, text: String) -> Result<(), ActError> {
         let text = clean(&text).ok_or(ActError::BadInput)?;
         let connection = self.shared.connection()?;
-        let orders = self.orders.clone();
+        let program = self.shared.program(&name);
+        let (orders, shared) = (self.orders.clone(), self.shared.clone());
         finish(async move {
             let target = tmux::pane_target(&key(&name), pane.as_deref());
-            Pane::read(&connection, &target).await?.takes_messages()?;
+            Pane::read(&connection, &program, &target).await?.takes_messages()?;
+            if program.is_some() {
+                let look = format!("tmux -u capture-pane -p -e -t {}", quote(&target));
+                if has_draft(&run(&connection, &there(&program, &look), Vec::new(), ACT_LIMIT).await?) {
+                    return Err(ActError::Draft);
+                }
+            }
             let script = tmux::send_text_script(&target, &tmux::buffer_name());
-            run(&connection, &sh(&script), text.into_bytes(), ACT_LIMIT).await?;
-            let _ = orders.send(Order::List);
+            run(&connection, &there(&program, &script), text.into_bytes(), ACT_LIMIT).await?;
+            shared.ask(&orders);
             Ok(())
         })
         .await
@@ -479,16 +537,17 @@ impl HostLink {
     /// means No to a dialog.
     pub async fn interrupt(&self, name: String, pane: Option<String>) -> Result<bool, ActError> {
         let connection = self.shared.connection()?;
-        let orders = self.orders.clone();
+        let program = self.shared.program(&name);
+        let (orders, shared) = (self.orders.clone(), self.shared.clone());
         finish(async move {
             let key = key(&name);
-            let look = Pane::read(&connection, &tmux::pane_target(&key, pane.as_deref())).await?.look();
+            let look = Pane::read(&connection, &program, &tmux::pane_target(&key, pane.as_deref())).await?.look();
             if !look.working || look.asking != Asking::Nothing {
                 return Ok(false);
             }
             let press = on_host(tmux::send_keys_argv(&key, pane.as_deref(), "Escape", NOT_HERE));
-            run(&connection, &press, Vec::new(), ACT_LIMIT).await?;
-            let _ = orders.send(Order::List);
+            run(&connection, &there(&program, &press), Vec::new(), ACT_LIMIT).await?;
+            shared.ask(&orders);
             Ok(true)
         })
         .await
@@ -511,6 +570,10 @@ impl HostLink {
     /// Those of `paths` ([`Chat::paths`]) that are files now, newest first.
     pub async fn session_files(&self, name: String, pane: Option<String>, paths: Vec<String>) -> Result<Vec<HostFile>, ActError> {
         let connection = self.shared.connection()?;
+        if self.shared.program(&name).is_some() {
+            // The same path here would be another file
+            return Err(ActError::Elsewhere);
+        }
         finish(async move {
             let script = files::session_script(&tmux::pane_target(&key(&name), pane.as_deref()));
             let paths = paths.iter().filter(|p| !p.contains(['\n', '\0'])).map(|p| format!("{p}\n")).collect::<String>();
@@ -522,6 +585,9 @@ impl HostLink {
     /// What a path is that a session named. A relative one starts where the session is.
     pub async fn find_file(&self, name: String, path: String) -> Result<HostFile, ActError> {
         let connection = self.shared.connection()?;
+        if self.shared.program(&name).is_some() {
+            return Err(ActError::Elsewhere);
+        }
         finish(async move {
             let find = on_host(client_core::files::locate_argv(&key(&name), &path, NOT_HERE));
             let out = run(&connection, &find, Vec::new(), ACT_LIMIT).await.map_err(|why| match why {
@@ -544,7 +610,7 @@ impl HostLink {
     pub fn chat(&self, id: String) -> Arc<Chat> {
         let grown = tokio::sync::Mutex::new(self.shared.follow(&id));
         let orders = self.orders.clone();
-        Arc::new(Chat { id, shared: self.shared.clone(), conversation: Arc::default(), grown: Arc::new(grown), orders })
+        Arc::new(Chat { id, shared: self.shared.clone(), conversation: Arc::default(), grown: Arc::new(grown), orders, reading: Arc::default() })
     }
 }
 
@@ -556,6 +622,103 @@ pub struct Chat {
     conversation: Arc<tokio::sync::Mutex<Conversation>>,
     grown: Arc<tokio::sync::Mutex<watch::Receiver<u64>>>,
     orders: mpsc::UnboundedSender<Order>,
+    /// For a session elsewhere: the reading that goes on
+    reading: Arc<tokio::sync::Mutex<Option<Reading>>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Read {
+    Starts,
+    /// What was there at the start is read
+    Loaded,
+    Ended { well: bool },
+}
+
+struct Reading {
+    state: watch::Receiver<Read>,
+    /// It ends with this
+    _stop: tokio::sync::oneshot::Sender<()>,
+}
+
+impl Reading {
+    fn start(
+        connection: Arc<Connection>, command: String, id: String, shared: Arc<Shared>,
+        conversation: Arc<tokio::sync::Mutex<Conversation>>,
+    ) -> Self {
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let (tell, state) = watch::channel(Read::Starts);
+        RUNTIME.spawn(async move {
+            let well = read_on(&connection, &command, &id, &shared, &conversation, &tell, stopped).await;
+            tell.send_replace(Read::Ended { well });
+            shared.grown(Some(&id));
+        });
+        Self { state, _stop: stop }
+    }
+}
+
+/// Takes lines from [`Program::record`] until nobody wants them. False when it could not.
+async fn read_on(
+    connection: &Arc<Connection>, command: &str, id: &str, shared: &Shared,
+    conversation: &tokio::sync::Mutex<Conversation>, tell: &watch::Sender<Read>, mut stopped: tokio::sync::oneshot::Receiver<()>,
+) -> bool {
+    let Ok(channel) = connection.channel_open_session().await else { return false };
+    if channel.exec(true, command).await.is_err() {
+        return false;
+    }
+    let (mut output, input) = channel.split();
+    let mut buffer = Vec::new();
+    // Until all is there the chat keeps what it had
+    let mut loading = Some(Conversation::default());
+    let (mut begun, mut well) = (false, false);
+    let mut look = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        tokio::select! {
+            message = output.wait() => match message {
+                Some(ChannelMsg::Data { data }) => {
+                    buffer.extend_from_slice(&data);
+                    let mut new = false;
+                    let mut from = 0;
+                    while let Some(end) = buffer[from..].iter().position(|b| *b == b'\n').map(|at| from + at) {
+                        let line = String::from_utf8_lossy(&buffer[from..end]);
+                        if !std::mem::replace(&mut begun, true) {
+                            // `none`: nothing is written yet
+                            well = true;
+                        } else if line == "loaded" && let Some(mut all) = loading.take() {
+                            all.news = true;
+                            *conversation.lock().await = all;
+                            tell.send_replace(Read::Loaded);
+                        } else if let Some(all) = &mut loading {
+                            all.hear(&line);
+                        } else {
+                            conversation.lock().await.hear(&line);
+                            new = true;
+                        }
+                        from = end + 1;
+                    }
+                    buffer.drain(..from);
+                    if new {
+                        shared.grown(Some(id));
+                    }
+                }
+                Some(ChannelMsg::Close) | None => break,
+                Some(_) => {}
+            },
+            _ = &mut stopped => break,
+            _ = look.tick() => {
+                let linked = shared.connection().is_ok_and(|now| Arc::ptr_eq(&now, connection));
+                if !linked || !shared.followed().iter().any(|one| one == id) {
+                    break;
+                }
+            }
+        }
+    }
+    // Its end: it stops when its input does
+    let _ = timeout(CHECK_LIMIT, async {
+        let _ = input.eof().await;
+        let _ = input.close().await;
+    })
+    .await;
+    well
 }
 
 #[uniffi::export]
@@ -566,6 +729,30 @@ impl Chat {
         self.grown.lock().await.mark_unchanged();
         let connection = self.shared.connection()?;
         let (id, conversation) = (self.id.clone(), self.conversation.clone());
+        if let Some(program) = self.shared.program_of_chat(&id) {
+            let command = program.record(&id).ok_or(ActError::BadInput)?;
+            let (reading, shared) = (self.reading.clone(), self.shared.clone());
+            return finish(async move {
+                let mut reading = reading.lock().await;
+                shared.follow(&id);
+                if reading.as_ref().is_none_or(|one| matches!(*one.state.borrow(), Read::Ended { .. })) {
+                    *reading = Some(Reading::start(connection, command, id, shared, conversation.clone()));
+                }
+                let mut state = reading.as_ref().map(|one| one.state.clone()).ok_or(ActError::Dropped)?;
+                let now = timeout(CHAT_LIMIT, state.wait_for(|now| *now != Read::Starts)).await;
+                match now.map(|now| now.map(|now| *now)) {
+                    Ok(Ok(Read::Loaded | Read::Ended { well: true })) => {
+                        let mut conversation = conversation.lock().await;
+                        Ok(std::mem::take(&mut conversation.news).then(|| conversation.items()))
+                    }
+                    _ => {
+                        *reading = None;
+                        Err(ActError::Dropped)
+                    }
+                }
+            })
+            .await;
+        }
         finish(async move {
             let mut conversation = conversation.lock().await;
             let script = read_script(&id, conversation.next).ok_or(ActError::BadInput)?;
@@ -626,7 +813,10 @@ async fn keep(
                 failures = 0;
                 let connection = Arc::new(connection);
                 *shared.connection.lock().unwrap() = Some(connection.clone());
-                let ended = list(&connection, &mut orders, &mut active, shared, listener).await;
+                let ended = tokio::select! {
+                    ended = list(&connection, &mut orders, &mut active, shared, listener) => ended,
+                    never = list_elsewhere(&connection, shared, listener) => match never {},
+                };
                 shared.connection.lock().unwrap().take();
                 match ended {
                     Some(detail) => CloseReason::Lost { detail },
@@ -656,6 +846,39 @@ async fn keep(
                 break;
             }
         }
+    }
+}
+
+/// Asks the programs of the host's file for their sessions, every few seconds while the app is active
+async fn list_elsewhere(connection: &Connection, shared: &Shared, listener: &Arc<dyn HostListener>) -> std::convert::Infallible {
+    let found = run(connection, &sh(READ_CONFIG), Vec::new(), ACT_LIMIT).await.map(|text| programs(&text)).unwrap_or_default();
+    {
+        let mut list = shared.list.lock().unwrap();
+        // What was known before the connection was lost stays
+        let mut known = std::mem::take(&mut list.elsewhere);
+        list.elsewhere = found.iter().map(|program| {
+            match known.iter().position(|one| one.program == *program) {
+                Some(at) => known.swap_remove(at),
+                None => Elsewhere::new(program.clone()),
+            }
+        }).collect();
+    }
+    if found.is_empty() {
+        return std::future::pending().await;
+    }
+    listener.log("a program on the host has sessions too".into());
+    loop {
+        if !shared.asleep.load(Ordering::Relaxed) {
+            for (at, program) in found.iter().enumerate() {
+                let text = run(connection, &program.list(), Vec::new(), ACT_LIMIT).await.ok();
+                let said = text.map(|text| client_core::parse_listing(HOST, &text));
+                if let Some(one) = shared.list.lock().unwrap().elsewhere.get_mut(at) {
+                    one.heard(said);
+                }
+                shared.publish(listener);
+            }
+        }
+        let _ = timeout(LIST_EVERY, shared.nudge.notified()).await;
     }
 }
 

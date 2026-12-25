@@ -309,3 +309,97 @@ fn reads_the_files_of_a_session() {
     assert_eq!(read, bytes);
     assert!(now(link.read_file("/no/such.txt".into(), 0, 10)).is_err());
 }
+
+/// A Claude on another tmux server, which only a program of its own reaches, over a made-up ssh
+fn boss(host: &Host) {
+    use std::os::unix::fs::PermissionsExt;
+    let d = host.dir.display().to_string();
+    let far = host.dir.join("far");
+    std::fs::create_dir_all(&far).unwrap();
+    std::fs::create_dir_all(host.dir.join("bin")).unwrap();
+    std::fs::create_dir_all(host.dir.join("home/.config/tmls")).unwrap();
+    let program = |path: std::path::PathBuf, text: String| {
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // Its last word is a line for the shell there; the word before it is the host
+    program(host.dir.join("bin/ssh"), format!("#!/bin/bash\n[ \"${{@: -2:1}}\" = nas-key ] || exit 255\ncd '{d}/far' && exec bash -c \"${{@: -1}}\"\n"));
+    program(far.join("boss"), format!(r#"#!/bin/bash
+[ ! -e '{d}/far/off' ] || exit 1
+export HOME='{d}/far' TMUX_TMPDIR='{d}/tmux'; t() {{ tmux -L far -u "$@"; }}
+case $1 in
+tmls-list) date +%s; t list-windows -a -F '#{{session_name}}:#{{session_windows}}:#{{session_attached}}:#{{window_activity}}'; echo ---; cat "$HOME"/.claude/sessions/*.json; echo ;;
+tmls-tmux) [ "$2" = Boss ] && t "${{@:3}}" ;;
+tmls-record) f=$HOME/.claude/projects/made-up/$3.jsonl; n=$(wc -c <"$f"); echo $n; tail -c "$5" -f "$f" & cat >/dev/null; kill $! ;;
+tmls-attach) exec tmux -L far -u attach -t "=$2" ;;
+esac
+"#));
+    let fake = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake_claude.py");
+    ok(host.tmux().env("HOME", &far).args(["-L", "far", "-f", "/dev/null", "new-session", "-d", "-s", "Boss", "-x", "90", "-y", "30"])
+        .arg(format!("exec env HOME='{}' python3 '{fake}' Boss ask", far.display())));
+    eventually("the far Claude is ready", || far.join(".claude/sessions").read_dir().is_ok_and(|files| files.count() > 0));
+    let name = ok(Command::new("uname").arg("-n"));
+    std::fs::write(host.dir.join("home/.config/tmls/chat-hosts.json"),
+        format!(r#"{{"nas": {{"via": "{name}", "ssh": "nas-key", "run": "'{d}/far/boss'", "main": "Boss", "replaces": ["{name}:work"]}}}}"#)).unwrap();
+}
+
+#[test]
+fn a_session_elsewhere_is_like_the_others() {
+    let host = Host::new();
+    boss(&host);
+    host.claude("notes", "idle");
+    let far = |args: &[&str]| ok(host.tmux().args(["-L", "far"]).args(args));
+    let screen = || far(&["capture-pane", "-p", "-t", "=Boss:"]);
+    let (link, app) = start(&host);
+    let row = app.row("Boss", SessionState::Waiting);
+    assert_eq!((row.agent.as_deref(), row.title.as_deref()), (Some("claude"), Some("Split the orders table")));
+    let names = |told: &Told| told.rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+    // In the place of the window to it
+    app.wait("both", |t| names(t).contains(&"notes".into()).then_some(()));
+    assert!(!names(&app.0.lock().unwrap()).contains(&"work".into()), "{:?}", names(&app.0.lock().unwrap()));
+
+    let chat = link.chat(row.chat.clone().unwrap());
+    let mut items = now(chat.refresh()).unwrap().unwrap();
+    assert_eq!((items[0].kind, items.len()), (ChatKind::User, 6));
+    assert_eq!(now(chat.refresh()), Ok(None));
+
+    let Asking::Permission { dialog } = now(link.look("Boss".into(), row.pane.clone())).unwrap().asking else { panic!("{}", screen()) };
+    let mut other = dialog.clone();
+    other.lines[1] = "make tea".into();
+    let answer = |seen| now(link.answer("Boss".into(), row.pane.clone(), seen, Answer::Choice { number: 1 }));
+    assert_eq!(answer(other), Ok(Answered::Changed));
+    assert_eq!(now(link.send("Boss".into(), row.pane.clone(), "1".into())), Err(ActError::Asks));
+    assert_eq!(answer(dialog), Ok(Answered::Done));
+    assert!(screen().contains("That worked."));
+    app.wait("done", |t| t.rows.iter().any(|r| r.name == "Boss" && r.state != SessionState::Waiting).then_some(()));
+
+    let text = "It's two lines, \"quotes\" and $(no command);\n漢字;";
+    assert_eq!(now(link.send("Boss".into(), row.pane.clone(), text.into())), Ok(()));
+    eventually("the answer", || {
+        items = now(chat.refresh()).unwrap().unwrap_or(std::mem::take(&mut items));
+        items.last().is_some_and(|item| item.text.contains("You wrote"))
+    });
+    assert!(items.iter().any(|item| item.kind == ChatKind::User && item.text == text), "{items:?}");
+
+    // Words that stand in the box stay there, alone
+    eventually("the box", || screen().contains("Noted.\n"));
+    far(&["send-keys", "-t", "=Boss:", "-l", "half a thought"]);
+    eventually("the draft", || screen().contains("❯ half a thought"));
+    assert_eq!(now(link.send("Boss".into(), row.pane.clone(), "More".into())), Err(ActError::Draft));
+    assert!(screen().contains("❯ half a thought") && !screen().contains("More"));
+    // A path of its is not looked up here
+    assert_eq!(now(link.find_file("Boss".into(), "/etc/hostname".into())), Err(ActError::Elsewhere));
+    assert!(row.attach.as_deref().is_some_and(|line| line.contains("tmls-attach")));
+
+    // Gone: its chat stays, it waits for nobody, the host goes on
+    std::fs::write(host.dir.join("far/off"), "").unwrap();
+    assert!(matches!(now(link.look("Boss".into(), None)), Err(ActError::Failed { .. })));
+    let running = host.running();
+    link.close();
+    eventually("nothing stays behind", || {
+        running.iter().all(|pid| !Command::new("kill").args(["-0", pid]).stderr(Stdio::null()).status().unwrap().success())
+    });
+    let _ = host.tmux().args(["-L", "far", "kill-server"]).status();
+    let log = app.0.lock().unwrap().log.join("\n");
+    assert!(!log.contains("Boss") && !log.contains("nas"), "{log}");
+}

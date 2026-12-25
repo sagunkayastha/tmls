@@ -182,6 +182,9 @@ try:
             said(answer)
             box("Noted.")
             text = ""
+        elif text.isprintable() and text:
+            draw("● Noted.", "", "RULE", "❯ " + text, "RULE", "  ? for shortcuts")
+            text = ""
         elif text and not text.startswith("\033[200~"):
             text = ""
 finally:

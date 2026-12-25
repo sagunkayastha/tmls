@@ -9,6 +9,7 @@
 mod chat;
 mod connection;
 mod dialog;
+mod elsewhere;
 mod files;
 mod home;
 mod link;
@@ -46,6 +47,8 @@ pub struct Target {
     pub login: Login,
     /// tmux session name, matched exactly
     pub session: String,
+    /// What shows it instead of tmux here ([`SessionRow::attach`])
+    pub command: Option<String>,
 }
 
 /// Why a [`Session`] is over (each reports exactly one), or why a host cannot be listed.

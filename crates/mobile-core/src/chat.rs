@@ -74,6 +74,8 @@ pub(crate) struct Conversation {
     known: HashSet<String>,
     /// Tools without a result yet, by Claude's id for the use: their item's id
     running: HashMap<String, String>,
+    /// Lines came by [`Conversation::hear`] that nobody has asked for yet
+    pub news: bool,
 }
 
 impl Conversation {
@@ -93,10 +95,20 @@ impl Conversation {
         for line in lines.lines().skip(usize::from(!continues)) {
             fresh |= self.line(line).is_some();
         }
+        self.trim();
+        fresh
+    }
+
+    /// Takes one new line
+    pub fn hear(&mut self, line: &str) {
+        self.news |= self.line(line).is_some();
+        self.trim();
+    }
+
+    fn trim(&mut self) {
         if self.items.len() > MOST_ITEMS {
             self.items.drain(..self.items.len() - MOST_ITEMS);
         }
-        fresh
     }
 
     pub fn items(&self) -> Vec<ChatItem> {
