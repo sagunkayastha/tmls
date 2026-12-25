@@ -113,7 +113,18 @@ private struct Styled: ViewModifier {
 struct RootView: View {
     let app: AppModel
     @State private var window: WindowModel
-    @State private var toTrust: HostModel?
+    private struct TrustRequest {
+        let host: HostModel
+        let address: HostAddress
+        let key: String
+        let fingerprint: String
+
+        @MainActor func matches(_ app: AppModel) -> Bool {
+            app.host(address.id) === host && host.address == address
+                && host.newKey?.key == key && !host.hasKey
+        }
+    }
+    @State private var toTrust: TrustRequest?
     @State private var asksTrust = false
     @Environment(\.accessibilityReduceMotion) private var calm
     @Environment(\.scenePhase) private var phase
@@ -156,17 +167,23 @@ struct RootView: View {
             .modifier(EndQuestion(app: app, window: window))
             .background { WindowStyle(style: app.preferences.style) }
             .modifier(Styled(preferences: app.preferences))
-            .alert("New host", isPresented: $asksTrust, presenting: toTrust) { host in
-                Button("Trust this host") { if let key = host.newKey { host.trust(key.key) } }
-                Button("Not now", role: .cancel) { host.distrust() }
-            } message: { host in
-                Text("The key of \(host.label) was never seen on this iPad. Compare the fingerprint with the one on the host:\n\n\(host.newKey?.fingerprint ?? "")")
+            .alert("New host", isPresented: $asksTrust, presenting: toTrust) { request in
+                Button("Trust this host") { if request.matches(app) { request.host.trust(request.key) } }
+                Button("Not now", role: .cancel) { if request.matches(app) { request.host.distrust() } }
+            } message: { request in
+                Text("The key of \(request.address.label) was never seen on this iPad. Compare the fingerprint with the one on the host:\n\n\(request.fingerprint)")
             }
             .task(id: nextToTrust) {
                 guard nextToTrust != nil else { return }
                 try? await Task.sleep(for: .milliseconds(400))
-                guard !Task.isCancelled, let host = app.hostToTrust else { return }
-                (toTrust, asksTrust) = (host, true)
+                guard !Task.isCancelled, let host = app.hostToTrust, let key = host.newKey else { return }
+                if host.hasKey {
+                    // Another window already pinned this address. Verify against that pin.
+                    host.connect()
+                    return
+                }
+                toTrust = TrustRequest(host: host, address: host.address, key: key.key, fingerprint: key.fingerprint)
+                asksTrust = true
             }
             .sensoryFeedback(.warning, trigger: app.sessions.count { $0.row.state == .waiting }) { $1 > $0 }
             .onChange(of: phase) { _, phase in

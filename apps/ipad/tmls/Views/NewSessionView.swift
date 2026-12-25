@@ -7,6 +7,7 @@ struct NewSessionView: View {
     @Environment(\.theme) private var theme
     @State private var hostID: UUID?
     @State private var places: Places?
+    @State private var placesLink: HostLink?
     @State private var folder: Place?
     @State private var starter: Starter?
     @State private var name = ""
@@ -62,7 +63,7 @@ struct NewSessionView: View {
                         ProgressView()
                     } else {
                         Button("Start") { start() }
-                            .disabled(host == nil || folder == nil || starter == nil)
+                            .disabled(host == nil || placesLink !== host?.link || folder == nil || starter == nil)
                             .accessibilityIdentifier("startSession")
                     }
                 }
@@ -75,7 +76,8 @@ struct NewSessionView: View {
             hostID = (hosts.first { $0.id == window.open?.host } ?? hosts.first)?.id
             if hostID == nil { problem = "No computer is connected." }
         }
-        .task(id: hostID) { await load() }
+        // Not with every loss of the connection, which would wipe what was chosen: only for another one
+        .task(id: (hostID.flatMap { app.host($0) }?.link).map { ObjectIdentifier($0) }) { await load() }
     }
 
     // MARK: folder
@@ -157,11 +159,13 @@ struct NewSessionView: View {
 
     private func load() async {
         (places, folder, starter, allFolders) = (nil, nil, nil, false)
-        guard let host else { return }
+        placesLink = nil
+        guard let host, let link = host.link else { return }
         problem = nil
         do {
             let found = try await host.places()
-            guard host.id == hostID else { return }
+            guard !Task.isCancelled, host.id == hostID, host.link === link else { return }
+            placesLink = link
             places = found
             // The one used last here, else the first, as tmls has it
             let last = UserDefaults.standard.dictionary(forKey: "lastAgent")?["\(host.id)"] as? String
@@ -173,12 +177,14 @@ struct NewSessionView: View {
     }
 
     private func start() {
-        guard let host, let folder, let starter else { return }
+        guard !starting, let host, let link = placesLink, host.link === link, let folder, let starter else { return }
+        let first = isClaude ? message : ""
         (starting, problem) = (true, nil)
         Task {
             defer { starting = false }
             do {
-                let id = try await host.start(in: folder.path, name: name, command: starter.command, message: isClaude ? message : "")
+                guard host.link === link, host.state == .online else { throw ActError.NotConnected }
+                let id = try await host.start(in: folder.path, name: name, command: starter.command, message: first)
                 var last = UserDefaults.standard.dictionary(forKey: "lastAgent") ?? [:]
                 last["\(host.id)"] = starter.name
                 UserDefaults.standard.set(last, forKey: "lastAgent")
@@ -264,9 +270,17 @@ struct EndQuestion: ViewModifier {
 
     private func end(_ id: SessionID, careful: Bool) {
         // Not only the button's word for it
-        guard !careful || typed == id.name, let host = app.host(id.host) else { return }
+        guard !(careful || app.isImportant(id)) || typed == id.name else { return }
+        guard let confirmed = window.endTarget, confirmed.id == id else {
+            failed = "The session is gone. Check the session list."
+            return
+        }
         Task {
             do {
+                guard app.session(id) === confirmed, confirmed.canEnd, let host = app.host(id.host) else {
+                    failed = "The session changed or is offline. Check the session list."
+                    return
+                }
                 try await host.end(id.name)
                 if window.open == id { withAnimation(.smooth) { window.open = nil } }
             } catch { failed = SessionModel.words(for: error) }

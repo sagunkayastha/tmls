@@ -60,7 +60,10 @@ final class WindowModel {
     var showsSettings = false
     var showsNew = false
     /// The session the user is asked about before it ends
-    var ending: SessionID?
+    var ending: SessionID? {
+        didSet { if let ending { endTarget = app.session(ending) } }
+    }
+    @ObservationIgnored private(set) weak var endTarget: SessionModel?
     var settingsPage = SettingsView.Page.look
     private(set) var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .split
     /// The card in front in the look with one question at a time
@@ -246,13 +249,18 @@ final class WindowModel {
         open = next.id
     }
 
-    func terminal(of session: SessionModel) -> TerminalModel? { terminals[session.id] }
+    func terminal(of session: SessionModel) -> TerminalModel? {
+        guard let terminal = terminals[session.id], terminal.target == session.terminalTarget() else { return nil }
+        return terminal
+    }
 
     /// Attaches to the session, or takes the terminal that is still attached
     func attach(_ session: SessionModel) {
         recent.removeAll { $0 == session.id }
         recent.append(session.id)
-        if terminals[session.id] == nil, let target = session.terminalTarget() {
+        if terminal(of: session) == nil {
+            terminals.removeValue(forKey: session.id)?.end()
+            guard let target = session.terminalTarget() else { return }
             terminals[session.id] = TerminalModel(target: target, log: app.log)
         }
         while recent.count > Self.keptTerminals {

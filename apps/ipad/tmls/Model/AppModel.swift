@@ -149,7 +149,7 @@ final class AppModel {
     }
 
     func remove(_ host: HostModel) {
-        host.close()
+        host.removed()
         hosts.removeAll { $0 === host }
         saveAddresses()
         wayChanged(through: host.id)

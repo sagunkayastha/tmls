@@ -19,7 +19,7 @@ final class TerminalModel {
     let name: String
     @ObservationIgnored let view: TerminalView
 
-    @ObservationIgnored private let target: Target
+    @ObservationIgnored let target: Target
     @ObservationIgnored private let log: AppLog
     @ObservationIgnored private var connection: Session?
     /// Calls from an older connection are ignored

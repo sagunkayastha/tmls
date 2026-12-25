@@ -105,6 +105,7 @@ private struct QuestionCard: View {
     @Environment(\.theme) private var theme
     let session: SessionModel
     let inFront: Bool
+    @Environment(\.scenePhase) private var phase
     @Environment(WindowModel.self) private var window
     /// A card that has just come to the front takes no answer yet: the finger may still be on its
     /// way to the one before
@@ -159,7 +160,9 @@ private struct QuestionCard: View {
         .fontWeight(.medium)
         .frame(minHeight: 44)
         .layoutPriority(1)
-        .task(id: session.row.chat) { if session.hasChat { await session.followChat() } }
+        .task(id: phase == .background ? nil : session.row.chat) {
+            if phase != .background, session.hasChat { await session.followChat() }
+        }
     }
 
     private func open() { window.open = session.id }

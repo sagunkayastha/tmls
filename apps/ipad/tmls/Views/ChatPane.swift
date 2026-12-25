@@ -10,6 +10,7 @@ struct ChatPane: View {
     @Environment(\.theme) private var theme
     let session: SessionModel
     /// A keyboard writes into the message box without a tap first
+    @Environment(\.scenePhase) private var phase
     @Environment(\.startsWriting) private var startsWriting
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
@@ -189,8 +190,12 @@ struct ChatPane: View {
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
-        .task(id: session.row.chat) { await session.followChat() }
-        .task { await session.readAlong() }
+        .task(id: phase == .background ? nil : session.row.chat) {
+            if phase != .background { await session.followChat() }
+        }
+        .task(id: phase == .background) {
+            if phase != .background { await session.readAlong() }
+        }
     }
 
     /// To where the user was, if that is not the end
@@ -363,7 +368,8 @@ private struct OutgoingList: View {
                         Button("Open terminal") { window.show(.terminal, of: session) }.accessibilityIdentifier("openDraft")
                     }
                     Button("Send now") { session.send(message.id) }
-                        .disabled(session.asking != .nothing || session.hostState != .online)
+                        .disabled(session.asking != .nothing || session.hostState != .online
+                                  || session.outgoing.contains { $0.state == .sending })
                     Button("Edit", systemImage: "pencil") { session.edit(message.id) }.labelStyle(.iconOnly)
                 }
                 if message.state != .sending {
@@ -427,6 +433,11 @@ private struct MessageBox: View {
         .buttonBorderShape(.circle)
         .padding(8)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+        .alert("Message could not be saved", isPresented: $session.saveFailed) {
+            Button("OK") {}
+        } message: {
+            Text("Nothing was sent. Your draft is still here. Check available storage and try again.")
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: session.outgoing.count) { $1 > $0 }
     }
 

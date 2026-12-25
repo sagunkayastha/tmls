@@ -40,6 +40,12 @@ struct TerminalPane: View {
             window.attach(session)
             size()
         }
+        .onChange(of: window.terminal(of: session) == nil) { _, missing in
+            if missing {
+                window.attach(session)
+                size()
+            }
+        }
         .onChange(of: codeType) { size() }
         .onDisappear { _ = window.terminal(of: session)?.view.resignFirstResponder() }
     }

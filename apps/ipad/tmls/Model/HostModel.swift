@@ -122,6 +122,13 @@ final class HostModel: Identifiable {
         link = nil
     }
 
+    /// A view or an upload can outlive removal. Release our sessions and leave them offline.
+    func removed() {
+        close()
+        state = .stopped(reason: .closed)
+        sessions = []
+    }
+
     func change(to address: HostAddress) {
         guard address != self.address else { return }
         let sameHost = (address.host, address.port, address.user, address.second, address.through)
@@ -190,6 +197,9 @@ final class HostModel: Identifiable {
         guard let link else { throw ActError.NotConnected }
         let id = SessionID(host: self.id, name: try await link.startSession(folder: folder, name: name, command: command))
         for _ in 0..<50 where app.session(id) == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        guard self.link === link else {
+            throw ActError.Refused(why: "The connection changed during startup. Check the original computer for \(id.name). No first message was sent.")
+        }
         if let session = app.session(id) { session.sendFirst(message) } else if !message.isEmpty { throw ActError.Refused(why: "\(id.name) was started, but it is not in the list yet. The first message was not sent.") }
         return id
     }

@@ -51,7 +51,7 @@ final class SessionModel: Identifiable {
     private(set) var attachments: [Attachment] = []
     var draft: String { didSet { if draft != oldValue { saveDraft() } } }
 
-    @ObservationIgnored private unowned let host: HostModel
+    @ObservationIgnored private let host: HostModel
     @ObservationIgnored private var reader: Chat?
     @ObservationIgnored private var readerID: String?
     @ObservationIgnored private var readerLink: HostLink?
@@ -212,6 +212,8 @@ final class SessionModel: Identifiable {
     /// Whether a message goes out at once
     var takesMessages: Bool { hostState == .online && row.state != .running && row.state != .waiting && asking == .nothing }
 
+    var saveFailed = false
+
     /// Sends the draft, or queues it while Claude works or asks
     func submit() {
         guard canSubmit else { return }
@@ -219,10 +221,14 @@ final class SessionModel: Identifiable {
         let paths = attachments.compactMap { if case let .there(path) = $0.state { path } else { nil } }
         let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let text = ([words] + paths).filter { !$0.isEmpty }.joined(separator: "\n")
+        let message = Outgoing(text: text, chat: row.chat, state: .queued)
+        guard Outbox.save(outgoing + [message], of: id) else {
+            saveFailed = true
+            return
+        }
+        outgoing.append(message)
         draft = ""
         attachments = []
-        outgoing.append(Outgoing(text: text, chat: row.chat, state: .queued))
-        _ = saveOutgoing()
         sendQueued()
     }
 
@@ -274,14 +280,26 @@ final class SessionModel: Identifiable {
     }
 
     func send(_ message: Outgoing.ID) {
-        guard let at = outgoing.firstIndex(where: { $0.id == message }), outgoing[at].state != .sending else { return }
+        guard let at = outgoing.firstIndex(where: { $0.id == message }),
+              outgoing[at].state != .sent, !outgoing.contains(where: { $0.state == .sending }) else { return }
+        // Manual and automatic sends must agree about the destination.
+        if let intended = outgoing[at].chat {
+            guard let current = row.chat else { return }
+            guard intended == current else {
+                return fail(message, "Not sent: another conversation is open in this session now.")
+            }
+        }
         // Nothing goes out without a connection: it waits for the next list
         guard let link = host.link, hostState == .online else { return set(message, .queued) }
         outgoing[at].state = .sending
         // Not sent unless the file knows: else it could go out twice after the app ended
         guard saveOutgoing() else { return fail(message, "Not sent: this iPad could not save it first.") }
         let text = outgoing[at].text
+        let destination = row
         Task {
+            guard host.link === link, row.chat == destination.chat, row.pane == destination.pane else {
+                return fail(message, "Not sent: the connection or conversation changed.")
+            }
             do {
                 try await link.send(name: row.name, pane: row.pane, text: text)
                 set(message, .sent)
@@ -324,9 +342,6 @@ final class SessionModel: Identifiable {
     private func sendQueued() {
         guard takesMessages, !outgoing.contains(where: { $0.state == .sending }),
               let next = outgoing.first(where: { $0.state == .queued }) else { return }
-        if let chat = next.chat, let now = row.chat, chat != now {
-            return fail(next.id, "Not sent: another conversation is open in this session now.")
-        }
         send(next.id)
     }
 
@@ -367,7 +382,7 @@ final class SessionModel: Identifiable {
     /// Reads on while a view shows the chat; ends with the view's task.
     func followChat() async {
         while !Task.isCancelled {
-            if await readChat(), let reader {
+            if await readChat(), !Task.isCancelled, let reader {
                 // The host tells when the chat grew
                 await reader.changed()
             } else {
@@ -392,13 +407,15 @@ final class SessionModel: Identifiable {
         guard let reader else { return false }
         let news: [ChatItem]?
         do { news = try await reader.refresh() } catch { return false }
-        guard readerID == id else { return true }
+        // A manual reconnect can replace the reader without changing the chat ID.
+        guard self.reader === reader, host.link === link else { return false }
         if let items = news {
             readings += 1
             let reading = readings
             let blocks = await preparer.blocks(of: items)
             // Meanwhile another conversation, or a newer reading of this one
-            guard readerID == id, reading > shown else { return true }
+            guard self.reader === reader, host.link === link else { return false }
+            guard reading > shown else { return true }
             (chat, shown) = (blocks, reading)
             // In the same moment, so that the reply neither goes nor shows twice
             lastReplies = items.filter { $0.kind == .reply }.suffix(5).map(\.text)
@@ -481,17 +498,23 @@ enum ChatBlock: Identifiable, Equatable, Sendable {
 
     static func blocks(of items: [ChatItem], reply: (ChatItem) -> [MarkdownBlock]) -> [ChatBlock] {
         var blocks: [ChatBlock] = []
+        var tools: [ChatItem] = []
         for item in items {
+            if item.kind == .tool {
+                tools.append(item)
+                continue
+            }
+            if !tools.isEmpty {
+                blocks.append(.tools(tools))
+                tools = []
+            }
             if item.kind == .reply {
                 blocks.append(.reply(id: item.id, reply(item)))
-            } else if item.kind != .tool {
-                blocks.append(.item(item))
-            } else if case let .tools(before) = blocks.last {
-                blocks[blocks.count - 1] = .tools(before + [item])
             } else {
-                blocks.append(.tools([item]))
+                blocks.append(.item(item))
             }
         }
+        if !tools.isEmpty { blocks.append(.tools(tools)) }
         return blocks
     }
 }

@@ -38,10 +38,12 @@ enum Outbox {
             }
         }
         if saved.isEmpty, all[key(id)] == nil { return true }
-        all[key(id)] = saved.isEmpty ? nil : saved
+        var updated = all
+        updated[key(id)] = saved.isEmpty ? nil : saved
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(all).write(to: file, options: .atomic)
+            try JSONEncoder().encode(updated).write(to: file, options: .atomic)
+            all = updated
             return true
         } catch {
             return false
