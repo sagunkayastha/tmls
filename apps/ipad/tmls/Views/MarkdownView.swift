@@ -23,6 +23,8 @@ struct MarkdownView: View {
                         .foregroundStyle(.secondary)
                         .padding(.leading, 12)
                         .overlay(alignment: .leading) { Capsule().fill(.tertiary).frame(width: 3) }
+                case let .table(rows):
+                    TableView(rows: rows)
                 case let .code(text):
                     ScrollView(.horizontal) {
                         Text(text).font(.callout.monospaced()).padding(12)
@@ -36,6 +38,39 @@ struct MarkdownView: View {
     }
 }
 
+private struct TableView: View {
+    let rows: [[AttributedString]]
+
+    var body: some View {
+        // Sideways only when it is too wide
+        ViewThatFits(in: .horizontal) {
+            grid(cell: nil)
+            ScrollView(.horizontal) { grid(cell: 280) }
+        }
+        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("table")
+    }
+
+    private func grid(cell most: CGFloat?) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { at, row in
+                if at > 0 { Divider().gridCellUnsizedAxes(.horizontal) }
+                GridRow {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, text in
+                        Text(text)
+                            .fontWeight(at == 0 ? .semibold : nil)
+                            .fixedSize(horizontal: most == nil, vertical: true)
+                            .frame(maxWidth: most, alignment: .leading)
+                    }
+                }
+            }
+        }
+        .font(.callout)
+        .padding(12)
+    }
+}
+
 /// Paragraphs, headings, lists, quotes, code and tables. Inline marks are Apple's own Markdown.
 enum MarkdownBlock: Equatable, Sendable {
     case paragraph(AttributedString)
@@ -43,10 +78,27 @@ enum MarkdownBlock: Equatable, Sendable {
     case item(depth: Int, mark: String, AttributedString)
     case quote(AttributedString)
     case code(AttributedString)
+    /// Rows of cells; the first row is the head
+    case table([[AttributedString]])
 
     private static func inline(_ text: String) -> AttributedString {
         FileLink.added(to: (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text))
+    }
+
+    /// A table has a line of dashes under its head; other lines with bars keep their columns only in
+    /// a fixed-width font
+    private static func tableBlock(_ lines: [String]) -> MarkdownBlock {
+        let rows = lines.map { line in
+            // A bar inside a cell is written \|
+            line.replacingOccurrences(of: "\\|", with: "\u{1}").split(separator: "|", omittingEmptySubsequences: false).dropFirst()
+                .map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\u{1}", with: "|") }
+        }
+        guard rows.count > 1, rows[1].contains(where: { $0.contains("-") }), rows[1].allSatisfy({ $0.allSatisfy { "-: ".contains($0) } }) else {
+            return .code(plain(lines))
+        }
+        let width = rows[0].last == "" ? rows[0].count - 1 : rows[0].count
+        return .table(([rows[0]] + rows.dropFirst(2)).map { row in (0..<width).map { $0 < row.count ? inline(row[$0]) : AttributedString() } })
     }
 
     private static func plain(_ lines: [String]) -> AttributedString {
@@ -60,8 +112,7 @@ enum MarkdownBlock: Equatable, Sendable {
         var table: [String] = []
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(inline(paragraph.joined(separator: "\n")))) }
-            // A table keeps its columns only in a fixed-width font
-            if !table.isEmpty { blocks.append(.code(plain(table))) }
+            if !table.isEmpty { blocks.append(tableBlock(table)) }
             (paragraph, table) = ([], [])
         }
         for line in text.components(separatedBy: "\n") {

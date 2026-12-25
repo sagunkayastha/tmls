@@ -198,7 +198,7 @@ private struct HomeTiles: View {
             HStack(spacing: 12) {
                 // Waiting sessions have cards; what only a file names has none
                 let waiting = lines(.waiting).filter { $0.session == nil }
-                if !waiting.isEmpty { Tile(part: .waiting, title: "\(waiting.count) more, not sessions", lines: waiting) }
+                if !waiting.isEmpty { Tile(part: .waiting, title: waiting.count == 1 ? "1 other waits" : "\(waiting.count) others wait", lines: waiting) }
                 let running = lines(.running)
                 Tile(part: .running, title: running.isEmpty ? "Nothing runs" : "\(running.count) running", lines: running)
                 let failed = lines(.failed)

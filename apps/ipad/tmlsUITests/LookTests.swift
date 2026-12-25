@@ -181,6 +181,7 @@ final class LookTests: XCTestCase {
         try shot("files")
         any("file plan.md").tap()
         appears(any("page"), "the page")
+        appears(any("table"), "the table in it")
         Thread.sleep(forTimeInterval: 1)
         try shot("file-page")
         any("fillFiles").tap()
@@ -399,8 +400,8 @@ final class LookTests: XCTestCase {
         appears(text("I will move the payment columns"), "its chat")
         hideKeyboard()
         XCTAssertTrue(any("message").isHittable, "the message box")
-        // Three in the first half without the open session, eleven in the second, one in neither
-        let count = NSPredicate(format: "label == 'Overview, 15 wait for you'")
+        // Four in the first half, eleven in the second, one in neither
+        let count = NSPredicate(format: "label == 'Overview, 16 wait for you'")
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: count, evaluatedWith: any("overviewButton"))], timeout: 20), .completed, any("overviewButton").label)
         try shot("start")
         any("overviewButton").tap()

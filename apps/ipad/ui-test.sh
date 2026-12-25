@@ -88,7 +88,7 @@ half side waiting "$now" "$(for i in 0 1 2 3 4 5 6 7 8 9; do [ $i = 0 ] || print
 half side results "2026-01-02T03:04:05-07:00" '{"title": "Reading list", "detail": "Sorted by year"}'
 # The files it names, in the folder it is in: a page, a drawing, code
 ( cd "$d/desk/home"
-  printf '# Payments\n\nA table of their own, in **two steps**:\n\n1. Move the columns, see `014_payments.sql`\n2. Change the two queries\n' > plan.md
+  printf '# Payments\n\nA table of their own, in **two steps**:\n\n1. Move the columns, see `014_payments.sql`\n2. Change the two queries\n\n| Column | Type | Moves |\n|---|---|---|\n| amount | `numeric` | **yes** |\n| note | text | no |\n' > plan.md
   printf -- '-- One row for each payment\ncreate table payments (\n  order_id bigint references orders(id),\n  note text default '"'none'"'\n);\n' > 014_payments.sql
   python3 - <<'C'
 import struct, zlib

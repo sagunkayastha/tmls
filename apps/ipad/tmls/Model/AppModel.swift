@@ -76,11 +76,8 @@ final class AppModel {
     /// Waiting sessions that are in neither half
     var waitingElsewhere: [SessionModel] { waiting.filter { group(of: $0) == nil } }
 
-    /// How much waits for the user, without what is open in front of them
-    func waitingCount(besides open: SessionID?) -> Int {
-        groups.flatMap { $0.lines(.waiting, self) }.count { $0.session == nil || $0.session != open }
-            + waitingElsewhere.count { $0.id != open }
-    }
+    /// How much waits for the user: the same number on every page
+    var waitingCount: Int { groups.reduce(waitingElsewhere.count) { $0 + $1.lines(.waiting, self).count } }
 
     // MARK: key
 

@@ -142,7 +142,7 @@ private struct OverviewButton: View {
 
     var body: some View {
         let here = window.overviewIsOpen
-        let count = app.waitingCount(besides: window.open)
+        let count = app.waitingCount
         Button { withAnimation(.smooth) { window.showOverview() } } label: {
             HStack(spacing: 6) {
                 Text("Overview").fontWeight(here ? .semibold : .regular)
