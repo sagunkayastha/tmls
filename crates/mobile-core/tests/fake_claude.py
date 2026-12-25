@@ -175,7 +175,7 @@ try:
             words = answer.split()
             for n in range(1, len(words) + 1):
                 draw("● " + " ".join(words[:n]), "", "✻ Thinking… (2s · esc to interrupt)", "", "RULE", "❯\u00a0", "RULE")
-                time.sleep(0.6)
+                time.sleep(1)
             said(answer)
             box("Noted.")
             text = ""

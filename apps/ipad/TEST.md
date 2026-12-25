@@ -39,6 +39,8 @@ question about the folder in the terminal first.
 - [ ] Scroll up, open another session, come back: the same place. Text in the message box is still there
 - [ ] Send a message to the test session: it appears in the chat, once
 - [ ] Send one while Claude works: it waits, and goes out after the turn
+- [ ] While Claude writes, its text appears bit by bit; when it is done it stays in place, once, now with its formatting
+- [ ] Scroll up while Claude writes: the page stays where you are
 - [ ] Stop ends the turn
 
 ## Questions (test session only)

@@ -152,7 +152,11 @@ final class LookTests: XCTestCase {
         // "Approved" stands there for 1.2 s, and one look by the test can take longer
         try shot("approved")
         appears(text("That worked."), "the reply")
+        appears(any("writing"), "the reply while Claude writes it", within: 30)
+        try shot("writing")
         appears(text("You wrote 29 characters"), "the queued message has gone out", within: 30)
+        waitUntilGone(any("writing"))
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'You wrote 29'")).count, 1, "the reply is there twice")
         try shot("chat")
 
         // To the next question, and no
