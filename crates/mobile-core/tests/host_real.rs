@@ -331,6 +331,7 @@ case $1 in
 tmls-list) date +%s; t list-windows -a -F '#{{session_name}}:#{{session_windows}}:#{{session_attached}}:#{{window_activity}}'; echo ---; cat "$HOME"/.claude/sessions/*.json; echo ;;
 tmls-tmux) [ "$2" = Boss ] && t "${{@:3}}" ;;
 tmls-record) f=$HOME/.claude/projects/made-up/$3.jsonl; n=$(wc -c <"$f"); echo $n; tail -c "$5" -f "$f" & cat >/dev/null; kill $! ;;
+tmls-put) cat > "{d}/far/$3"; echo "{d}/far/$3" ;;
 tmls-attach) exec tmux -L far -u attach -t "=$2" ;;
 esac
 "#));
@@ -387,6 +388,8 @@ fn a_session_elsewhere_is_like_the_others() {
     eventually("the draft", || screen().contains("❯ half a thought"));
     assert_eq!(now(link.send("Boss".into(), row.pane.clone(), "More".into())), Err(ActError::Draft));
     assert!(screen().contains("❯ half a thought") && !screen().contains("More"));
+    let path = now(link.put_file("Boss".into(), "Ü.png".into(), vec![7; 9])).unwrap();
+    assert!(path.contains("/far/") && std::fs::read(&path).unwrap() == [7; 9], "{path}");
     // A path of its is not looked up here
     assert_eq!(now(link.find_file("Boss".into(), "/etc/hostname".into())), Err(ActError::Elsewhere));
     assert!(row.attach.as_deref().is_some_and(|line| line.contains("tmls-attach")));
@@ -402,4 +405,18 @@ fn a_session_elsewhere_is_like_the_others() {
     let _ = host.tmux().args(["-L", "far", "kill-server"]).status();
     let log = app.0.lock().unwrap().log.join("\n");
     assert!(!log.contains("Boss") && !log.contains("nas"), "{log}");
+}
+
+#[test]
+fn a_file_of_this_device_goes_to_the_host() {
+    let host = Host::new();
+    let (link, app) = start(&host);
+    app.row("work", SessionState::Idle);
+    let data: Vec<u8> = (0..5_000_000u32).map(|n| (n % 251) as u8).collect();
+    let put = |name: &str, data: Vec<u8>| now(link.put_file("work".into(), name.into(), data));
+    let path = put("My photo.JPG", data.clone()).unwrap();
+    assert!(path.starts_with(&host.dir.join("home/.cache/tmls/images").display().to_string()) && path.ends_with("-My_photo.jpg"), "{path}");
+    assert!(std::fs::read(&path).unwrap() == data);
+    assert_ne!(put("My photo.JPG", vec![1]).unwrap(), path);
+    assert_eq!(put("empty", Vec::new()), Err(ActError::BadInput));
 }

@@ -23,6 +23,27 @@ struct ChatPane: View {
     /// A finger moves the chat, or it still runs from that
     @State private var moving = false
 
+    @State private var edges = Edges()
+
+    /// Where the chat ends and where the bar under it begins, on the screen. Not observed: they
+    /// change with every step of a scroll.
+    private final class Edges {
+        var end: CGFloat = 0
+        var bar: CGFloat = 0
+        var endInSight: Bool { end <= bar + 30 }
+    }
+
+    /// So many blocks are laid out at first, and with each "Earlier"
+    private static let few = 40
+
+    /// The blocks laid out: all of them, not lazily. With guessed heights the chat came out empty
+    /// when its width changed.
+    private var shown: ArraySlice<ChatBlock> {
+        let all = session.chat
+        let start = window.firstShown[session.id].flatMap { id in all.firstIndex { $0.id == id } }
+        return all[(start ?? max(0, all.count - Self.few))...]
+    }
+
     /// What moves the end of the chat away from the end of the screen
     private struct Extent: Equatable {
         let content, bottom: CGFloat
@@ -31,8 +52,22 @@ struct ChatPane: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                ForEach(session.chat) { block in
+            VStack(alignment: .leading, spacing: 18) {
+                let shown = self.shown
+                if shown.startIndex > 0 {
+                    Button("Earlier", systemImage: "arrow.up") {
+                        let top = shown.first?.id
+                        window.scrolledUp.insert(session.id)
+                        window.firstShown[session.id] = session.chat[max(0, shown.startIndex - Self.few)].id
+                        // What was on top stays in sight
+                        if let top { position.scrollTo(id: top, anchor: .top) }
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("earlier")
+                }
+                ForEach(shown) { block in
                     BlockView(block: block)
                         // What is already there is not drawn again
                         .equatable()
@@ -51,6 +86,11 @@ struct ChatPane: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 20)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end in
+                edges.end = end
+                // The end came into sight without a finger: more room, or less text
+                if away, !moving, edges.endInSight { atEnd() }
+            }
         }
         // Margins, not padding: scrolling to the last block keeps them
         .contentMargins(.vertical, 14, for: .scrollContent)
@@ -80,7 +120,7 @@ struct ChatPane: View {
         .overlay(alignment: .bottom) {
             if away {
                 Button("Latest", systemImage: "arrow.down") {
-                    window.scrolledUp.remove(session.id)
+                    atEnd()
                     withAnimation(.smooth) { position.scrollTo(edge: .bottom) }
                 }
                 .buttonStyle(.glass)
@@ -90,17 +130,18 @@ struct ChatPane: View {
             }
         }
         .animation(.smooth, value: away)
-        .onScrollPhaseChange { old, new, context in
+        .onScrollPhaseChange { _, new in
             // Only what fingers and the pointer did, not the chat's own scrolling
             if new == .interacting { moving = true }
             guard new == .idle, moving else { return }
             moving = false
-            let seen = context.geometry
-            if seen.visibleRect.maxY < seen.contentSize.height - 60 {
+            if edges.endInSight {
+                atEnd()
+            } else {
                 window.scrolledUp.insert(session.id)
                 window.places[session.id] = position.viewID(type: String.self)
-            } else {
-                window.scrolledUp.remove(session.id)
+                // New blocks do not push out what is being read
+                window.firstShown[session.id] = shown.first?.id
             }
         }
         .safeAreaBar(edge: .bottom) {
@@ -108,6 +149,7 @@ struct ChatPane: View {
                 AskCard(session: session) { writing = false }
                 // The question gets the room these two leave
                 OutgoingList(session: session).layoutPriority(1)
+                AttachmentList(session: session).layoutPriority(1)
                 MessageBox(session: session, focused: $writing).layoutPriority(1)
             }
             .frame(maxWidth: Self.width + 30)
@@ -117,6 +159,11 @@ struct ChatPane: View {
             .animation(.smooth, value: session.asking)
             .animation(.smooth, value: session.answering)
             .animation(.smooth, value: session.outgoing)
+            .animation(.smooth, value: session.attachments.map(\.id))
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bar in
+                edges.bar = bar
+                if away, !moving, edges.endInSight { atEnd() }
+            }
         }
         // Only with a real keyboard: the screen's own would cover half of the chat
         .task {
@@ -128,6 +175,11 @@ struct ChatPane: View {
         }
         .task(id: session.row.chat) { await session.followChat() }
         .task { await session.readAlong() }
+    }
+
+    private func atEnd() {
+        window.scrolledUp.remove(session.id)
+        window.firstShown[session.id] = nil
     }
 }
 
@@ -312,11 +364,13 @@ private struct MessageBox: View {
     var body: some View {
         @Bindable var session = session
         HStack(alignment: .bottom, spacing: 8) {
+            AttachMenu { session.attach($0) }
+                .buttonStyle(.bordered)
             TextField("Message", text: $session.draft, prompt: Text(hint), axis: .vertical)
                 .lineLimit(1...8)
                 .focused(focused)
                 .padding(.vertical, 8)
-                .padding(.leading, 8)
+                .padding(.leading, 2)
                 // A keyboard's Return sends; with Shift, or on the screen's keyboard, it is a new line
                 .onKeyPress(.return, phases: .down) { press in
                     guard !press.modifiers.contains(.shift) else { return .ignored }
@@ -330,7 +384,7 @@ private struct MessageBox: View {
             } else {
                 Button("Send", systemImage: "arrow.up") { session.submit() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(empty)
+                    .disabled(!session.canSubmit)
             }
         }
         .labelStyle(.iconOnly)
@@ -340,7 +394,7 @@ private struct MessageBox: View {
         .sensoryFeedback(.impact(weight: .light), trigger: session.outgoing.count) { $1 > $0 }
     }
 
-    private var empty: Bool { session.draft.allSatisfy(\.isWhitespace) }
+    private var empty: Bool { session.draft.allSatisfy(\.isWhitespace) && session.attachments.isEmpty }
 
     private var hint: String {
         if session.asking != .nothing { "Answer above, or write what comes next" }

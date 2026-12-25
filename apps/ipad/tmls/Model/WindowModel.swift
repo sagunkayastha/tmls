@@ -67,6 +67,8 @@ final class WindowModel {
     @ObservationIgnored private var openBefore: SessionID?
     /// The lowest block in sight, for each chat the user has scrolled up
     var places: [SessionID: String] = [:]
+    /// From which block on a chat is laid out, when that is not the last few
+    var firstShown: [SessionID: String] = [:]
     /// Chats the user has left further up than their end
     var scrolledUp: Set<SessionID> = []
     private var panes: [SessionID: Pane] = [:]

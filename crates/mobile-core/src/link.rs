@@ -22,6 +22,8 @@ const LIST_EVERY: Duration = Duration::from_secs(5);
 const LIST_LIMIT: Duration = Duration::from_secs(20);
 const ACT_LIMIT: Duration = Duration::from_secs(8);
 const CHAT_LIMIT: Duration = Duration::from_secs(30);
+/// For a large photo over a slow line
+const PUT_LIMIT: Duration = Duration::from_secs(300);
 /// The watcher says something every 10 s
 const WATCHER_LIMIT: Duration = Duration::from_secs(30);
 /// How often a chat is read where nothing tells that it has grown
@@ -595,6 +597,24 @@ impl HostLink {
                 why => why,
             })?;
             client_core::files::parse_located(&out).and_then(files::located).ok_or(ActError::NotThere)
+        })
+        .await
+    }
+
+    /// Puts a file of this device where the session can read it. Returns its path there.
+    pub async fn put_file(&self, session: String, name: String, data: Vec<u8>) -> Result<String, ActError> {
+        if data.is_empty() || data.len() > files::MOST_BYTES {
+            return Err(ActError::BadInput);
+        }
+        let connection = self.shared.connection()?;
+        let program = self.shared.program(&session);
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let name = files::own_name(&name, &format!("{since}-{:08x}", rand::random::<u32>()));
+        let command = program.map_or_else(|| sh(&files::put_script(&name, data.len())), |program| program.put(&name));
+        finish(async move {
+            let said = run(&connection, &command, data, PUT_LIMIT).await?;
+            let path = said.lines().last().unwrap_or("");
+            if path.starts_with('/') { Ok(path.into()) } else { Err(ActError::Failed { detail: "no path".into() }) }
         })
         .await
     }

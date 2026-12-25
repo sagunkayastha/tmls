@@ -18,6 +18,15 @@ struct Outgoing: Identifiable, Equatable {
     var state: State
 }
 
+/// A picture or file for the next message, on its way to the host or there
+struct Attachment: Identifiable {
+    enum State: Equatable { case sending, there(String), failed(String) }
+    let id = UUID()
+    let picked: Picked
+    var state = State.sending
+    var name: String { picked.name }
+}
+
 /// One session: what the list says, the dialog it shows, its chat, its draft. All looks and
 /// windows show this same object.
 @MainActor @Observable
@@ -39,6 +48,7 @@ final class SessionModel: Identifiable {
     /// The reply Claude is writing, which the chat does not have yet
     private(set) var writing: [MarkdownBlock] = []
     private(set) var outgoing: [Outgoing] = []
+    private(set) var attachments: [Attachment] = []
     var draft: String { didSet { if draft != oldValue { saveDraft() } } }
 
     @ObservationIgnored private unowned let host: HostModel
@@ -202,12 +212,54 @@ final class SessionModel: Identifiable {
 
     /// Sends the draft, or queues it while Claude works or asks
     func submit() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard canSubmit else { return }
+        // Claude opens a file by its path
+        let paths = attachments.compactMap { if case let .there(path) = $0.state { path } else { nil } }
+        let words = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = ([words] + paths).filter { !$0.isEmpty }.joined(separator: "\n")
         draft = ""
+        attachments = []
         outgoing.append(Outgoing(text: text, chat: row.chat, state: .queued))
         _ = saveOutgoing()
         sendQueued()
+    }
+
+    /// Something to send, and every file is on the host
+    var canSubmit: Bool {
+        attachments.allSatisfy { if case .there = $0.state { true } else { false } }
+            && !(attachments.isEmpty && draft.allSatisfy(\.isWhitespace))
+    }
+
+    func attach(_ files: [Picked]) {
+        let new = files.map { Attachment(picked: $0) }
+        attachments += new
+        for file in new { upload(file.id) }
+    }
+
+    func detach(_ file: Attachment.ID) { attachments.removeAll { $0.id == file } }
+
+    func upload(_ file: Attachment.ID) {
+        guard let picked = attachments.first(where: { $0.id == file })?.picked else { return }
+        mark(file, .sending)
+        Task {
+            do throws(UploadError) { mark(file, .there(try await put(picked))) } catch { mark(file, .failed(error.words)) }
+        }
+    }
+
+    private func mark(_ file: Attachment.ID, _ state: Attachment.State) {
+        if let at = attachments.firstIndex(where: { $0.id == file }) { attachments[at].state = state }
+    }
+
+    struct UploadError: Error { let words: String }
+
+    /// Puts it on the session's host and returns its path there
+    func put(_ picked: Picked) async throws(UploadError) -> String {
+        guard let data = await picked.load(), !data.isEmpty else { throw UploadError(words: "It cannot be read") }
+        guard data.count <= 32 << 20 else { throw UploadError(words: "Larger than 32 MB") }
+        guard let link = host.link else { throw UploadError(words: "No connection to the host") }
+        do { return try await link.putFile(session: row.name, name: picked.name, data: data) } catch {
+            throw UploadError(words: (error as? ActError)?.uploadWords ?? error.localizedDescription)
+        }
     }
 
     func send(_ message: Outgoing.ID) {
@@ -353,6 +405,9 @@ final class SessionModel: Identifiable {
 }
 
 extension ActError {
+    /// The same for a file on its way there: nothing of it is in the terminal
+    var uploadWords: String { self == .Dropped ? "The connection dropped on the way" : words }
+
     /// What to tell the user
     var words: String {
         switch self {

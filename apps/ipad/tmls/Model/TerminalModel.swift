@@ -83,6 +83,13 @@ final class TerminalModel {
         _ = view.resignFirstResponder()
     }
 
+    /// False when nothing is attached to type into
+    func enter(_ text: String) -> Bool {
+        guard state == .attached, let connection else { return false }
+        connection.write(data: Data(text.utf8))
+        return true
+    }
+
     func sceneChanged(active: Bool) {
         guard active != self.active else { return }
         self.active = active

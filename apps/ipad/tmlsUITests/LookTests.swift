@@ -157,6 +157,11 @@ final class LookTests: XCTestCase {
         appears(command, "the command")
         inSight(command, "the command")
         inSight(approve, "the answers")
+        any("attach").tap()
+        appears(app.buttons["Photos"], "the ways to add something")
+        XCTAssertTrue(app.buttons["Files"].exists, "files to add")
+        try shot("attach")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         XCTAssertTrue(onScreen(any("mainButton")) && onScreen(any("overviewButton")), "the two buttons")
         try shot("chat")
 
@@ -302,6 +307,8 @@ final class LookTests: XCTestCase {
         app.launch()
         appears(app.navigationBars["api-refactor"], "the main session")
         hideKeyboard()
+        // The simulator may say late that it has a real keyboard, and then shows its own
+        if !any("dialogText").waitForExistence(timeout: 10) { hideKeyboard() }
     }
 
     /// A question, its whole command, a message that waits, the answer

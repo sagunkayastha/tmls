@@ -5,6 +5,9 @@ import SwiftUI
 struct TerminalPane: View {
     let session: SessionModel
     @Environment(WindowModel.self) private var window
+    /// Files on their way to the host
+    @State private var uploading = 0
+    @State private var problem: String?
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -14,17 +17,45 @@ struct TerminalPane: View {
                 TerminalHost(view: terminal.view)
                     .padding(.horizontal, 4)
                 status(of: terminal)
+                if uploading > 0 { banner { ProgressView(); Text("Uploading…") } }
             }
         }
         // The question stands on the screen itself: no card over it
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                AttachMenu(take: upload)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Attach again", systemImage: "arrow.clockwise") { window.attachAgain(session) }
             }
         }
+        .alert("Not uploaded", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(problem ?? "")
+        }
         .onAppear { window.attach(session) }
         .onDisappear { _ = window.terminal(of: session)?.view.resignFirstResponder() }
+    }
+
+    /// Types their paths, as if the user had: Enter stays theirs
+    private func upload(_ files: [Picked]) {
+        uploading += 1
+        Task {
+            defer { uploading -= 1 }
+            var paths: [String] = []
+            for file in files {
+                do throws(SessionModel.UploadError) { paths.append(try await session.put(file)) } catch {
+                    problem = "\(file.name): \(error.words)"
+                    break
+                }
+            }
+            guard !paths.isEmpty else { return }
+            if window.terminal(of: session)?.enter(paths.joined(separator: " ") + " ") != true {
+                problem = "The terminal is not connected. On the host: \(paths.joined(separator: " "))"
+            }
+        }
     }
 
     @ViewBuilder private func status(of terminal: TerminalModel) -> some View {

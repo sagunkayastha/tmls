@@ -21,6 +21,43 @@ pub struct HostFile {
     pub modified: u64,
 }
 
+/// The most that [`crate::HostLink::put_file`] takes
+pub(crate) const MOST_BYTES: usize = 32 << 20;
+
+/// A name for a file from this device: letters and digits of any script, `.`, `_` and `-`, with a
+/// stamp in front (seconds and a random part) so that nothing on the host has it yet
+pub(crate) fn own_name(name: &str, stamp: &str) -> String {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let mut clean = String::new();
+    for c in name.chars() {
+        let c = if c.is_alphanumeric() || ".-".contains(c) { c } else { '_' };
+        if !(c == '_' && clean.ends_with('_')) {
+            clean.push(c);
+        }
+    }
+    let clean = clean.trim_matches(['.', '_', '-']);
+    let (stem, ending) = match clean.rsplit_once('.') {
+        Some((stem, end)) if (1..=10).contains(&end.len()) && end.chars().all(|c| c.is_ascii_alphanumeric()) => {
+            (stem, format!(".{}", end.to_ascii_lowercase()))
+        }
+        _ => (clean, String::new()),
+    };
+    // A file name has at most 255 bytes
+    let stem: String = stem.trim_end_matches(['.', '_', '-']).chars().take(50).collect();
+    let stem = if stem.is_empty() { "file" } else { &stem };
+    format!("{stamp}-{stem}{ending}")
+}
+
+/// Writes stdin to a new file beside the uploads of tmls-web and prints its path. Nothing is left of
+/// one that did not arrive whole.
+pub(crate) fn put_script(name: &str, size: usize) -> String {
+    format!(
+        "umask 077; d=\"$HOME/.cache/tmls/images\"; f=\"$d/\"{}; mkdir -p \"$d\" && set -C && cat > \"$f\" || exit 1; \
+         [ \"$(wc -c < \"$f\")\" -eq {size} ] || {{ rm -f \"$f\"; exit 4; }}; printf '%s\\n' \"$f\"",
+        quote(name)
+    )
+}
+
 /// The paths of files in a text, as they are written there, each once
 #[uniffi::export]
 pub fn paths_in(text: String) -> Vec<String> {
@@ -115,6 +152,15 @@ pub(crate) fn located(found: Located) -> Option<HostFile> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picked_file_gets_a_safe_name() {
+        for (name, safe) in [("IMG 1.JPG", "7-IMG_1.jpg"), ("../../.ssh/$(x)'.sh", "7-x.sh"), ("Über uns.pdf", "7-Über_uns.pdf"),
+            ("", "7-file"), (".bashrc", "7-bashrc"), ("a\nb", "7-a_b")] {
+            assert_eq!(own_name(name, "7"), safe);
+        }
+        assert_eq!(own_name(&"x".repeat(300), "7").len(), 52);
+    }
 
     fn found(text: &str) -> Vec<String> {
         paths_in(text.into())

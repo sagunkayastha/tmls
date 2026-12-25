@@ -6,7 +6,8 @@
 //!
 //! `run` is a line for the shell of the ssh host `ssh`, or of this host without one; `via` is the
 //! computer that knows `ssh`, when it is not this one. Used of the program: `tmls-list`,
-//! `tmls-record NAME ID follow BYTES`, `tmls-tmux NAME ARGS...` and `tmls-attach NAME`.
+//! `tmls-record NAME ID follow BYTES`, `tmls-tmux NAME ARGS...`,
+//! `tmls-put NAME FILE` and `tmls-attach NAME`.
 
 use client_core::files::valid_session_id;
 use client_core::{HostSnapshot, SessionInfo, Status};
@@ -130,6 +131,13 @@ impl Program {
         valid_session_id(id).then(|| {
             sh(&format!("{} | python3 -c {} {RECORD_BYTES}", self.there(&read, false), quote(RECORD_FILTER)))
         })
+    }
+
+    /// Writes stdin to a new file which the session can read, and prints its path there
+    pub fn put(&self, name: &str) -> String {
+        // The program takes no letters of other scripts
+        let name: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
+        sh(&self.there(&format!("{} tmls-put {} {}", self.run, quote(&self.main), quote(&name)), false))
     }
 
     /// Shows the session, in a terminal

@@ -876,6 +876,11 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func look(name: String, pane: String?) async throws  -> Look
     
     /**
+     * Puts a file of this device where the session can read it. Returns its path there.
+     */
+    func putFile(session: String, name: String, data: Data) async throws  -> String
+    
+    /**
      * The sessions whose replies are shown while Claude writes them
      */
     func readAlong(names: [String]) 
@@ -1110,6 +1115,25 @@ open func look(name: String, pane: String?)async throws  -> Look  {
             completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeLook_lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
+     * Puts a file of this device where the session can read it. Returns its path there.
+     */
+open func putFile(session: String, name: String, data: Data)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_put_file(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(session),FfiConverterString.lower(name),FfiConverterData.lower(data)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
             errorHandler: FfiConverterTypeActError_lift
         )
 }
@@ -4471,6 +4495,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_look() != 60297) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_put_file() != 54145) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_read_along() != 25130) {

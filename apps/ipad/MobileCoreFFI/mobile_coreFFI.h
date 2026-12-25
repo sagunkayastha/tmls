@@ -438,6 +438,11 @@ uint64_t uniffi_mobile_core_fn_method_hostlink_interrupt(uint64_t ptr, RustBuffe
 uint64_t uniffi_mobile_core_fn_method_hostlink_look(uint64_t ptr, RustBuffer name, RustBuffer pane
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_PUT_FILE
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_PUT_FILE
+uint64_t uniffi_mobile_core_fn_method_hostlink_put_file(uint64_t ptr, RustBuffer session, RustBuffer name, RustBuffer data
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_READ_ALONG
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_READ_ALONG
 void uniffi_mobile_core_fn_method_hostlink_read_along(uint64_t ptr, RustBuffer names, RustCallStatus *_Nonnull out_status
@@ -923,6 +928,12 @@ uint16_t uniffi_mobile_core_checksum_method_hostlink_interrupt(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_LOOK
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_LOOK
 uint16_t uniffi_mobile_core_checksum_method_hostlink_look(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_PUT_FILE
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_PUT_FILE
+uint16_t uniffi_mobile_core_checksum_method_hostlink_put_file(void
     
 );
 #endif
