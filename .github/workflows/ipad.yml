@@ -114,8 +114,6 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      # Starts while the rest is fetched
-      - run: xcrun simctl boot "iPad Pro 11-inch (M5)"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
