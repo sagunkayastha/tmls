@@ -96,13 +96,16 @@ def key(wait=None):
 
 def ask(kind):
     if kind == "ask":
-        body = [" Bash command", "", *("   " + line for line in COMMAND.split("\n")), "   Migrate staging", ""]
+        # The newer look of Claude Code, with the edge under it; the edit has the older one
+        body = [" Bash command", " Migrate staging", "", "DASHES", *(" " + line for line in COMMAND.split("\n")), "DASHES", ""]
         question = "Do you want to proceed?"
+        foot = [" tab to amend · esc to cancel", "─" * 66 + " orders ─"]
     else:
         body = [" Edit file", " greeting.txt", "DASHES", " 1 -Helo there", " 1 +Hello there", "DASHES"]
         question = "Do you want to make this edit to greeting.txt?"
+        foot = [" Esc to cancel · Tab to amend"]
     draw("● " + TOPICS[kind][3], "", "RULE", *body, " " + question, " ❯ 1. Yes",
-         "   2. Yes, and don't ask again this time", "   3. No", "", " Esc to cancel · Tab to amend")
+         "   2. Yes, and don't ask again this time", "   3. No", "", *foot)
     status("waiting", "permission prompt")
     while True:
         pressed = key()

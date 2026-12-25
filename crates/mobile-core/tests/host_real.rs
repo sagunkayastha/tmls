@@ -77,11 +77,11 @@ fn lists_and_answers_a_dialog() {
 
     let look = || now(link.look("orders".into(), row.pane.clone())).unwrap();
     let Asking::Permission { dialog } = look().asking else { panic!("{:?}\n{}", look(), host.screen("orders")) };
-    assert_eq!(dialog.lines.join("\n"), "  make migrate ENV=staging \\\n    && make check ENV=staging\n  Migrate staging");
+    assert_eq!(dialog.lines.join("\n"), "Migrate staging\nmake migrate ENV=staging \\\n  && make check ENV=staging");
 
     // Another dialog than the one seen gets no key, nor does a number it does not have
     let mut other = dialog.clone();
-    other.lines[0] = "  make tea".into();
+    other.lines[1] = "make tea".into();
     let answer = |seen, answer| now(link.answer("orders".into(), row.pane.clone(), seen, answer));
     assert_eq!(answer(other, Answer::Choice { number: 1 }), Ok(Answered::Changed));
     assert_eq!(answer(dialog.clone(), Answer::Choice { number: 4 }), Err(ActError::BadInput));

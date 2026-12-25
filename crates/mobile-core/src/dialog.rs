@@ -33,7 +33,18 @@ pub enum Asking {
     Unclear,
 }
 
-const FOOTER: &str = "Esc to cancel";
+/// "Esc to cancel · Tab to amend", or " tab to amend · esc to cancel". Where Enter picks something
+/// it is another kind of question.
+fn is_footer(line: &str) -> bool {
+    let line = line.trim().to_lowercase();
+    let mut parts = line.split(" · ");
+    parts.clone().any(|part| part == "esc to cancel") && !parts.any(|part| part.contains("enter "))
+}
+
+/// The dialog's lower edge, with the session's name in it: "──────── name ─"
+fn is_named_rule(line: &str) -> bool {
+    is_rule(line) && line.ends_with('─') && line.contains(' ')
+}
 
 /// `❯ 2. Label`: whether it is marked, its number, its label
 fn choice(line: &str) -> Option<(bool, Choice)> {
@@ -60,7 +71,7 @@ fn is_dashes(line: &str) -> bool {
 
 /// A line that stands for others: "… +12 lines", "… 3 more lines"
 fn is_fold(line: &str) -> bool {
-    let line = line.trim_start().trim_start_matches(['+', '-', ' ']);
+    let line = line.trim_start().trim_start_matches(['+', '-', '│', ' ']);
     (line.starts_with('…') || line.starts_with("...")) && line.contains("line")
 }
 
@@ -68,7 +79,10 @@ fn is_fold(line: &str) -> bool {
 pub(crate) fn permission(screen: &str) -> Option<Dialog> {
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let mut end = lines.iter().rposition(|line| !line.is_empty())?;
-    if !lines[end].trim_start().starts_with(FOOTER) {
+    if is_named_rule(lines[end]) {
+        end = end.checked_sub(1)?;
+    }
+    if !is_footer(lines[end]) {
         return None;
     }
     // Upwards from the footer: the choices, some of which may go over several lines
@@ -173,6 +187,56 @@ mod tests {
             (2, "Yes, and don't ask again for make commands in this folder"),
             (3, "No, and tell Claude what to do differently"),
         ]);
+    }
+
+    /// As Claude Code 2.1.358 draws it
+    const NAMED: &str = "\
+● Bash(echo \"alpha beta\" >> notes.txt)
+  ⎿ \u{a0}Waiting…
+
+──────────────────────────────────────────
+ Bash command
+ Append a line to notes.txt
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo \"alpha beta\" >> notes.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to garden from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · esc to cancel
+──────────────────────────────── garden ─
+";
+
+    #[test]
+    fn the_edge_may_be_under_it_with_a_name() {
+        let dialog = permission(NAMED).unwrap();
+        assert_eq!(dialog.title, "Bash command");
+        assert_eq!(dialog.lines, ["Append a line to notes.txt", "echo \"alpha beta\" >> notes.txt"]);
+        assert_eq!(dialog.choices.iter().map(|c| c.number).collect::<Vec<_>>(), [1, 2, 3, 4]);
+
+        // A long command has bars, and a warning under it: both are shown
+        let long = NAMED.replace(" echo \"alpha", " │ for i in 1 2; do\n │   echo \"alpha");
+        let warned = long.replace("╌\n\n Do you", "╌\n A nested command can't be checked\n\n Do you");
+        assert_eq!(permission(&warned).unwrap().lines, [
+            "Append a line to notes.txt", "│ for i in 1 2; do", "│   echo \"alpha beta\" >> notes.txt",
+            "A nested command can't be checked",
+        ]);
+        for (what, from, to) in [
+            ("folded behind the bars", " │ for i in 1 2; do", " │ … +4 lines"),
+            ("the input box is under it", "garden ─\n", "garden ─\n❯ \n──────────\n"),
+            ("two edges", "garden ─\n", "garden ─\n──────── garden ─\n"),
+            ("Enter picks", "tab to amend", "enter to select"),
+            ("no way out", " · esc to cancel", ""),
+        ] {
+            let screen = long.replace(from, to);
+            assert_ne!(screen, long, "{what}");
+            assert!(permission(&screen).is_none(), "{what}");
+        }
     }
 
     #[test]

@@ -158,8 +158,11 @@ private struct ToolsView: View {
 
     private var failures: Int { items.count { $0.failed } }
 
-    /// "Read 4, changed 2, ran 1 command"
+    /// "Read 4 files, changed 2 files, ran 1 command". A step that still runs, or waits for a yes,
+    /// is not done.
     private var summary: String {
+        let items = self.items.filter { $0.output != nil }
+        let open = self.items.count - items.count
         let count = { (names: [String]) in items.count { names.contains($0.text) } }
         let (read, ran) = (count(["Read"]), count(["Bash"]))
         let changed = items.count { $0.changesFile }
@@ -170,6 +173,7 @@ private struct ToolsView: View {
         if ran > 0 { parts.append("ran \(ran) \(ran == 1 ? "command" : "commands")") }
         if other > 0 { parts.append("\(other) other \(other == 1 ? "step" : "steps")") }
         if failures > 0 { parts.append("\(failures) failed") }
+        if open > 0 { parts.append("\(open) \(open == 1 ? "step" : "steps") not finished") }
         let text = parts.joined(separator: ", ")
         return text.prefix(1).uppercased() + text.dropFirst()
     }
