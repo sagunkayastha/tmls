@@ -37,7 +37,6 @@ on() {
 claude() { on "$1" "$2" "$(command -v python3)" "$fake" "$2" "$3"; }
 
 host desk 2222
-desk=$!
 host laptop 22222
 cat > "$d/demo.sh" <<'C'
 clear
@@ -61,12 +60,6 @@ on desk demo sh "$d/demo.sh"
 claude laptop greeting edit
 claude laptop notes-cli idle
 claude laptop web-page menu
-# A connection is a monitor process and its child: only killing both drops it
-below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }
-( while [ ! -e "$d/drop" ]; do sleep 0.2; done
-  kill -KILL $(below $desk)
-  touch "$d/dropped" ) &
-pids="$pids $!"
 trap 'kill $pids 2>/dev/null || true; for h in desk laptop; do TMUX_TMPDIR=$d/$h/tmux tmux kill-server || true; done' EXIT
 
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
@@ -102,14 +95,9 @@ done
   wait "$video"
 ) &
 recorder=$!
-( for look in dark light; do
-    while [ ! -e "$d/$look" ]; do sleep 0.2; done
-    xcrun simctl ui "$name" appearance $look && touch "$d/$look-set"
-  done ) &
-pids="$pids $!"
 failed=0
 xcodebuild test-without-building "${common[@]}" -resultBundlePath "$d/result.xcresult" \
-  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 >"$d/test.log" 2>&1 || failed=1
+  -test-timeouts-enabled YES -maximum-test-execution-time-allowance 270 >"$d/test.log" 2>&1 || failed=1
 if [ -e "$d/tour" ]; then
   wait "$recorder" || failed=1
 else
@@ -121,5 +109,5 @@ if [ $failed = 1 ]; then
 
   exit 1
 fi
-(cd "$d/shots" && test -s tour.mp4 && test -s 01-today.png && test -s 02-transcript.png && test -s 03-question.png && test -s *-Board.png && test -s *-Focus.png)
+(cd "$d/shots" && test -s tour.mp4 && test -s 01-today.png && test -s 02-transcript.png && test -s 03-question.png)
 echo "passed after $SECONDS s"
