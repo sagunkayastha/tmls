@@ -79,19 +79,33 @@ private struct BoardView: View {
 
     var body: some View {
         let sessions = window.sessions(in: window.tab)
+        let machines = window.tab == .main ? [] : window.machines(in: window.tab)
         let oldest = sessions.filter { $0.row.state == .waiting }.max { ($0.row.quiet ?? 0) < ($1.row.quiet ?? 0) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let oldest { OldestCard(session: oldest) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
-                    ForEach(sessions) { BoardCard(session: $0) }
+                    if window.tab == .main {
+                        ForEach(sessions) { BoardCard(session: $0, namesHost: true) }
+                    } else {
+                        ForEach(machines, id: \.host.id) { machine in
+                            Section {
+                                ForEach(machine.sessions) { BoardCard(session: $0, namesHost: false) }
+                            } header: {
+                                MachineHeading(host: machine.host, count: machine.sessions.count)
+                                    .padding(.horizontal, 6)
+                                    .padding(.top, 8)
+                                    .accessibilityIdentifier("board machine \(machine.host.shortName)")
+                            }
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .animation(.smooth, value: sessions.map(\.id))
         }
-        .overlay { if sessions.isEmpty { EmptyTab(tab: window.tab) } }
+        .overlay { if sessions.isEmpty, machines.isEmpty { EmptyTab(tab: window.tab) } }
         .refreshable { app.refresh() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("board")
@@ -139,6 +153,7 @@ private struct OldestCard: View {
 
 private struct BoardCard: View {
     let session: SessionModel
+    let namesHost: Bool
     @Environment(WindowModel.self) private var window
 
     var body: some View {
@@ -150,7 +165,7 @@ private struct BoardCard: View {
                     Text(session.row.state.words).font(.subheadline)
                 }
                 Text(session.row.name).font(.headline).lineLimit(1)
-                if let host = session.hostLabel { Text(host).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                if namesHost, let host = session.hostLabel { Text(host).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                 Text(session.summary).font(.subheadline).lineLimit(2)
                 Spacer(minLength: 0)
             }
@@ -159,6 +174,7 @@ private struct BoardCard: View {
             .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
             .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
             .overlay { if waits { RoundedRectangle(cornerRadius: 22).strokeBorder(.orange, lineWidth: 2) } }
+            .opacity(session.hostState == .online ? 1 : 0.55)
             .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(.plain)

@@ -26,14 +26,13 @@ struct SessionList: View {
                 HostProblemRow(host: host)
             }
             ForEach(rows.sections) { section in
-                let state = section.id
                 let found = section.sessions
-                if !found.isEmpty {
+                if section.id != nil || !found.isEmpty {
                     Section {
                         ForEach(found, id: \.self) { id in
                             if let session = app.session(id) {
                                 Button { withAnimation(.snappy(duration: 0.3)) { choose(id) } } label: {
-                                    SessionRowView(session: session).contentShape(.rect)
+                                    SessionRowView(session: session, namesHost: section.id == nil).contentShape(.rect)
                                 }
                                     .buttonStyle(.plain)
                                     .hoverEffect()
@@ -54,13 +53,9 @@ struct SessionList: View {
                             }
                         }
                     } header: {
-                        if let state { HStack {
-                            // Orange letters are too pale to read: the marks in the rows have the colour
-                            Text(state.words).fontWeight(state == .waiting ? .semibold : nil)
-                            Spacer()
-                            Text(found.count, format: .number).contentTransition(.numericText())
+                        if let host = app.hosts.first(where: { $0.id == section.id }) {
+                            MachineHeading(host: host, count: found.count).accessibilityIdentifier("machine \(host.shortName)")
                         }
-                        .foregroundStyle(state == .waiting ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)) }
                     }
                 }
             }
@@ -71,7 +66,7 @@ struct SessionList: View {
         .onHover { hold.hover($0) }
         .onChange(of: hold.holds) { _, holds in held = holds ? current : nil }
         .refreshable { app.refresh() }
-        .overlay { if rows.sections.allSatisfy(\.sessions.isEmpty), rows.problems.isEmpty { EmptyTab(tab: window.tab) } }
+        .overlay { if rows.sections.allSatisfy({ $0.id == nil && $0.sessions.isEmpty }), rows.problems.isEmpty { EmptyTab(tab: window.tab) } }
         .safeAreaBar(edge: .top) { TabPicker().padding(.horizontal, 16).padding(.bottom, 6) }
         // Another tab is meant to change the rows, also under the finger that chose it
         .onChange(of: window.tab) { if held != nil { held = current } }
@@ -90,30 +85,87 @@ struct SessionList: View {
     }
 
     private var current: ListRows {
-        let sessions = window.sessions(in: window.tab)
-        return ListRows(
-            problems: app.hosts.filter { $0.problem != nil }.map(\.id),
-            sections: window.tab == .main ? [ListRows.Section(id: nil, sessions: sessions.map(\.id))] : SessionState.sections.map { state in
-                ListRows.Section(id: state, sessions: sessions.filter { $0.row.state == state }.map(\.id))
-            }
-        )
+        let tab = window.tab
+        guard tab != .main else {
+            return ListRows(problems: app.hosts.filter { $0.problem != nil }.map(\.id),
+                            sections: [ListRows.Section(id: nil, sessions: window.sessions(in: tab).map(\.id))])
+        }
+        return ListRows(problems: [], sections: window.machines(in: tab).map { machine in
+            // What waits comes first
+            ListRows.Section(id: machine.host.id, sessions: SessionState.sections.flatMap { state in
+                machine.sessions.filter { $0.row.state == state }.map(\.id)
+            })
+        })
     }
 }
 
 /// Which rows the list has, and in which order
 private struct ListRows: Equatable {
     struct Section: Identifiable, Equatable {
-        /// None: the main sessions, in their own order
-        let id: SessionState?
+        /// The computer; none: the main sessions, in their own order
+        let id: HostModel.ID?
         let sessions: [SessionID]
     }
 
+    /// Only for the main sessions: else the headings say it
     let problems: [HostModel.ID]
     let sections: [Section]
 }
 
+/// Over the sessions of a computer: its name, how many they are, and what is wrong with it
+struct MachineHeading: View {
+    let host: HostModel
+    let count: Int
+    @State private var showsDetail = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(host.shortName).fontWeight(.semibold).foregroundStyle(.primary)
+            if let problem = host.problem {
+                Button { showsDetail = true } label: {
+                    Label(problem.title, systemImage: "wifi.exclamationmark").font(.subheadline).lineLimit(1)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .hoverEffect()
+                .popover(isPresented: $showsDetail) { HostProblemDetail(host: host) { showsDetail = false } }
+            } else if host.state == .connecting {
+                Text("Connecting").font(.subheadline)
+            }
+            Spacer(minLength: 8)
+            Text(count, format: .number).contentTransition(.numericText())
+        }
+        .foregroundStyle(.secondary)
+        .textCase(nil)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+private struct HostProblemDetail: View {
+    let host: HostModel
+    let close: () -> Void
+
+    var body: some View {
+        // Solved while this is open
+        let problem = host.problem ?? ("Connected", "The host is connected again.")
+        VStack(alignment: .leading, spacing: 12) {
+            Text(problem.title).font(.headline)
+            Text(problem.detail).font(.callout).textSelection(.enabled)
+            Button("Try again") {
+                close()
+                host.refresh()
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(20)
+        .frame(maxWidth: 420, alignment: .leading)
+    }
+}
+
 struct SessionRowView: View {
     let session: SessionModel
+    /// Not under a heading that says it
+    let namesHost: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -123,7 +175,7 @@ struct SessionRowView: View {
                     Text(session.row.name)
                         .fontWeight(session.row.unread || session.row.state == .waiting ? .semibold : .medium)
                     Spacer(minLength: 8)
-                    if let host = session.hostLabel { Text(host).font(.footnote).foregroundStyle(.secondary) }
+                    if namesHost, let host = session.hostLabel { Text(host).font(.footnote).foregroundStyle(.secondary) }
                 }
                 .lineLimit(1)
                 Text(session.summary)
@@ -133,6 +185,8 @@ struct SessionRowView: View {
             }
         }
         .padding(.vertical, 2)
+        // As it was when last heard of
+        .opacity(session.hostState == .online ? 1 : 0.55)
         .accessibilityElement(children: .combine)
     }
 }
@@ -177,18 +231,6 @@ struct HostProblemRow: View {
             }
         }
         .foregroundStyle(.primary)
-        .popover(isPresented: $showsDetail) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(problem.title).font(.headline)
-                Text(problem.detail).font(.callout).textSelection(.enabled)
-                Button("Try again") {
-                    showsDetail = false
-                    host.refresh()
-                }
-                .buttonStyle(.borderedProminent)
-            }
-            .padding(20)
-            .frame(maxWidth: 420, alignment: .leading)
-        }
+        .popover(isPresented: $showsDetail) { HostProblemDetail(host: host) { showsDetail = false } }
     }
 }

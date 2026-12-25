@@ -105,6 +105,15 @@ final class WindowModel {
         }
     }
 
+    /// The same by computer. One without sessions has its place too; among what waits only if
+    /// something is wrong with it.
+    func machines(in tab: Tab) -> [(host: HostModel, sessions: [SessionModel])] {
+        app.hosts.map { host in
+            (host, tab == .waiting ? host.sessions.filter { $0.row.state == .waiting } : host.sessions)
+        }
+        .filter { host, sessions in tab == .all || !sessions.isEmpty || host.problem != nil }
+    }
+
     // MARK: files
 
     /// Opens a file that a text names, beside the session it belongs to
