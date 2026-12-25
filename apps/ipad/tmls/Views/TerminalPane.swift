@@ -5,6 +5,7 @@ import SwiftUI
 struct TerminalPane: View {
     let session: SessionModel
     @Environment(WindowModel.self) private var window
+    @Environment(\.codeType) private var codeType
     /// Files on their way to the host
     @State private var uploading = 0
     @State private var problem: String?
@@ -27,7 +28,7 @@ struct TerminalPane: View {
                 AttachMenu(take: upload)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Attach again", systemImage: "arrow.clockwise") { window.attachAgain(session) }
+                Button("Attach again", systemImage: "arrow.clockwise") { again() }
             }
         }
         .alert("Not uploaded", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
@@ -35,9 +36,21 @@ struct TerminalPane: View {
         } message: {
             Text(problem ?? "")
         }
-        .onAppear { window.attach(session) }
+        .onAppear {
+            window.attach(session)
+            size()
+        }
+        .onChange(of: codeType) { size() }
         .onDisappear { _ = window.terminal(of: session)?.view.resignFirstResponder() }
     }
+
+    private func again() {
+        window.attachAgain(session)
+        size()
+    }
+
+    /// Larger than this, too few columns are left
+    private func size() { window.terminal(of: session)?.setFont(min(codeType.scaled(14), 30)) }
 
     /// Types their paths, as if the user had: Enter stays theirs
     private func upload(_ files: [Picked]) {
@@ -70,7 +83,7 @@ struct TerminalPane: View {
             VStack(spacing: 12) {
                 Text(title).font(.headline)
                 Text(detail).font(.callout).textSelection(.enabled)
-                Button("Try again") { window.attachAgain(session) }.buttonStyle(.borderedProminent)
+                Button("Try again") { again() }.prominent()
             }
             .padding(20)
             .frame(maxWidth: 520)

@@ -11,6 +11,7 @@ struct SplitLook: View {
 
 /// All sessions, in the panel on the left. A tap opens one.
 struct SessionList: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Environment(\.openWindow) private var openWindow
@@ -63,6 +64,7 @@ struct SessionList: View {
             }
         }
         .listStyle(.sidebar)
+        .ground(theme.page)
         .animation(.smooth, value: rows)
         .gesture(TouchWatch { hold.touch($0) })
         .onHover { hold.hover($0) }
@@ -85,9 +87,6 @@ struct SessionList: View {
         .navigationTitle("Sessions")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Hosts", systemImage: "server.rack") { window.showsHosts = true }
-            }
         }
     }
 
@@ -167,7 +166,7 @@ private struct HostProblemDetail: View {
                 close()
                 host.refresh()
             }
-            .buttonStyle(.borderedProminent)
+            .prominent()
         }
         .padding(20)
         .frame(maxWidth: 420, alignment: .leading)

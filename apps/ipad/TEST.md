@@ -9,8 +9,16 @@ question about the folder in the terminal first.
 
 ## Install
 - [ ] The tool signs and installs `tmls.ipa` over the app that is there
-- [ ] Hosts > Version shows the build number of this `.ipa`
+- [ ] Settings (gear, or Cmd+,) > About shows the build number of this `.ipa`
 - [ ] After an update: the public key is still the same, the hosts are still there, no question about a known host's key
+
+## Settings
+- [ ] Look: a tap on a theme changes the whole app at once; light, dark or the iPad's own; accent colour
+- [ ] Look: both sliders change the sample and the chat, code and terminal behind it; the chat stays where it was
+- [ ] Chat: Return sends or makes a new line (real keyboard), tool steps, open at the last line
+- [ ] Machines: status of each, "Test the connection", the public key
+- [ ] About: build number, valid until, "Report a problem" opens the session chosen there
+- [ ] All of it is the same after a new start
 
 ## Hosts
 - [ ] First install only: the public key goes into `~/.ssh/authorized_keys` on the host; iPadOS asks about the local network: Allow
@@ -24,7 +32,7 @@ question about the folder in the terminal first.
 - [ ] Touch and hold a session: Open in New Window
 
 ## Start and overview
-- [ ] Hosts > Start and overview: main session, and for each half a name, its sessions and a folder. After the next start the app is in the main session's chat; a keyboard writes there without a tap
+- [ ] Settings > Start: main session, and for each half a name, its sessions and a folder. After the next start the app is in the main session's chat; a keyboard writes there without a tap
 - [ ] Sliding to the right opens the list, sliding to the left the files. Both follow the finger; sideways they stand beside the chat, which can still be used, and a tap on it closes nothing; upright they lie over it and a tap beside them closes them. Code and tables that are too wide still scroll sideways
 - [ ] The main session's name and "Overview" with its count are at the top of every page, also upright; Cmd-1 and Cmd-2 open them, Cmd-0 changes between the two, Cmd-[ and Cmd-] open the list and the files; all are in the list that comes while Cmd is held
 - [ ] Overview: the name of a half opens its main session. A tap on a line offers "Talk to" that session, with the line in the message box and not sent, and "Talk to agent" while its session runs
@@ -33,12 +41,12 @@ question about the folder in the terminal first.
 - [ ] The two halves have the same size, side by side or, upright, one above the other; at most three lines in a part, the others behind "more"
 - [ ] A line about a session opens it. A part that is old, or has no file, says so
 - [ ] While the chat is open the button to the overview shows how much waits, and nothing moves by itself
-- [ ] Hosts > a host > Second address: with Wi-Fi off, or away from home, the host still connects
+- [ ] Settings > Machines > a host > Second address: with Wi-Fi off, or away from home, the host still connects
 - [ ] A message written while the host is away waits, is still there after the app was closed, and goes out once
 - [ ] A host that was saved before this build is still there after the update
 
 ## Looks
-- [ ] The button with two squares in the bar over the session list, or Hosts > Look: "List and chat" and "One question at a time". The next start has the last one
+- [ ] The button with two squares in the bar over the session list, or Settings > Look > Sessions: "List and chat" and "One question at a time". The next start has the last one
 - [ ] Back in "List and chat": the same session, the same place, the text in the message box still there
 - [ ] One question at a time: the whole command stands on the card. After an answer the next card comes, and takes a tap only after a moment
 - [ ] Later puts the card at the end; Open session opens its chat; the tiles under the card unfold
@@ -79,6 +87,6 @@ question about the folder in the terminal first.
 - [ ] Turn Wi-Fi off and on: same
 
 ## Safety
-- [ ] Hosts > Log shows steps, no host, user or key
+- [ ] Settings > About > Log shows steps, no host, user or key
 
-When something fails: Hosts > Log > Copy, a screenshot, the build number, and which line of this list.
+When something fails: Settings > About > Log > Copy, a screenshot, the build number, and which line of this list.

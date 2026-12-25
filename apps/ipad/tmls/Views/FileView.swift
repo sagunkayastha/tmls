@@ -60,6 +60,9 @@ private enum FileContent: @unchecked Sendable {
 }
 
 struct FileView: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.codeType) private var codeType
+    @Environment(\.chatType) private var chatType
     let file: HostFile
     let session: SessionModel
     @Binding var local: URL?
@@ -89,13 +92,15 @@ struct FileView: View {
                 ContentUnavailableView {
                     Label(file.name, systemImage: FileKind(name: file.name).symbol)
                 } actions: {
-                    Button("Load \(Int64(file.size).formatted(.byteCount(style: .file)))") { wanted = true }.buttonStyle(.borderedProminent)
+                    Button("Load \(Int64(file.size).formatted(.byteCount(style: .file)))") { wanted = true }.prominent()
                 }
             } else {
                 ProgressView(value: part).frame(maxWidth: 240).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .task { await load() }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ground(theme.page)
         .quickLookPreview($preview)
         .environment(\.openURL, OpenURLAction { url in
             guard let path = FileLink.path(of: url) else { return .systemAction }
@@ -116,12 +121,13 @@ struct FileView: View {
             ScrollView {
                 MarkdownView(blocks: blocks)
                     .frame(maxWidth: ChatPane.width, alignment: .leading)
+                    .dynamicTypeSize(chatType)
                     .padding(20)
                     .frame(maxWidth: .infinity)
             }
             .accessibilityIdentifier("page")
         case let .text(text):
-            CodeText(text: text).ignoresSafeArea(edges: .bottom).accessibilityIdentifier("code")
+            CodeText(text: text, size: min(codeType.scaled(17), 48), ground: theme.page.ui).ignoresSafeArea(edges: .bottom).accessibilityIdentifier("code")
         case .other:
             ContentUnavailableView {
                 Label("No view for this kind of file", systemImage: "doc.questionmark")
@@ -214,6 +220,11 @@ private struct PDFPages: UIViewRepresentable {
 /// Long text: only what is in sight is laid out, and Cmd-F finds in it
 private struct CodeText: UIViewRepresentable {
     let text: NSAttributedString
+    let size: CGFloat
+    let ground: UIColor
+
+    final class Coordinator { var size: CGFloat = 0 }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
@@ -221,11 +232,20 @@ private struct CodeText: UIViewRepresentable {
         view.isFindInteractionEnabled = true
         view.alwaysBounceVertical = true
         view.textContainerInset = UIEdgeInsets(top: 14, left: 12, bottom: 30, right: 12)
-        view.attributedText = text
         return view
     }
 
-    func updateUIView(_: UITextView, context: Context) {}
+    func updateUIView(_ view: UITextView, context: Context) {
+        view.backgroundColor = ground
+        guard context.coordinator.size != size else { return }
+        context.coordinator.size = size
+        let sized = NSMutableAttributedString(attributedString: text)
+        sized.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: size, weight: .regular), range: NSRange(location: 0, length: sized.length))
+        // What is on top stays there
+        let top = view.closestPosition(to: CGPoint(x: 0, y: view.contentOffset.y)).map { view.offset(from: view.beginningOfDocument, to: $0) }
+        view.attributedText = sized
+        if let top, top > 0 { view.scrollRangeToVisible(NSRange(location: min(top, sized.length), length: 0)) }
+    }
 }
 
 /// Comments, texts, numbers and the common words of most languages. Not a parser.
@@ -240,13 +260,10 @@ enum CodeColours {
         """.split(separator: " ").joined(separator: "|")
 
     static func coloured(_ text: String, name: String) -> NSAttributedString {
-        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17)
-        let result = NSMutableAttributedString(string: text, attributes: [
-            .font: UIFont.monospacedSystemFont(ofSize: size, weight: .regular), .foregroundColor: UIColor.label,
-        ])
+        let result = NSMutableAttributedString(string: text, attributes: [.foregroundColor: UIColor.label])
         guard text.utf16.count < most, let pattern = pattern(for: (name as NSString).pathExtension.lowercased()),
               let search = try? NSRegularExpression(pattern: pattern, options: .anchorsMatchLines) else { return result }
-        let colours: [UIColor] = [.secondaryLabel, .systemRed, .systemBlue, .systemPurple]
+        let colours = CodeTone.all.map(\.ui)
         search.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { match, _, _ in
             guard let match else { return }
             for (at, colour) in colours.enumerated() where match.range(at: at + 1).location != NSNotFound {

@@ -459,6 +459,11 @@ enum ChatBlock: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Shown also when the tool steps are not
+    var staysWithoutSteps: Bool {
+        if case let .tools(items) = self { items.contains { $0.changesFile || ($0.failed && !$0.rejected) } } else { true }
+    }
+
     static func blocks(of items: [ChatItem], reply: (ChatItem) -> [MarkdownBlock]) -> [ChatBlock] {
         var blocks: [ChatBlock] = []
         for item in items {

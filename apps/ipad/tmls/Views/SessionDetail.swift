@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The open session, or the overview
 struct DetailView: View {
+    @Environment(\.theme) private var theme
     /// Given from outside: a page that is going away keeps what it shows
     let open: SessionID?
     @Environment(AppModel.self) private var app
@@ -16,6 +17,8 @@ struct DetailView: View {
                 OverviewPage()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ground(theme.page)
         .navigationTitle(session?.row.name ?? open?.name ?? "Overview")
         .navigationSubtitle(session?.subtitle ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -127,12 +130,18 @@ struct HomeBar: ToolbarContent {
                 Button { withAnimation(.smooth) { window.showMain() } } label: {
                     Text(main.name).lineLimit(1).fontWeight(here ? .semibold : .regular).padding(.horizontal, 6)
                 }
-                .tint(here ? .accentColor : .primary)
+                .tint(here ? app.preferences.theme.accent.ink.colour : .primary)
                 .accessibilityAddTraits(here ? .isSelected : [])
                 .accessibilityIdentifier("mainButton")
             }
         }
         ToolbarItem(placement: .topBarLeading) { OverviewButton(app: app, window: window) }
+        ToolbarSpacer(.fixed, placement: .topBarLeading)
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Settings", systemImage: "gearshape") { window.showSettings() }
+                .tint(.primary)
+                .accessibilityIdentifier("settingsButton")
+        }
     }
 }
 
@@ -159,7 +168,7 @@ private struct OverviewButton: View {
             .padding(.horizontal, 6)
             .animation(.smooth, value: count)
         }
-        .tint(here ? .accentColor : .primary)
+        .tint(here ? app.preferences.theme.accent.ink.colour : .primary)
         .accessibilityLabel(count == 0 ? "Overview" : "Overview, \(count) wait for you")
         .accessibilityAddTraits(here ? .isSelected : [])
         .accessibilityIdentifier("overviewButton")

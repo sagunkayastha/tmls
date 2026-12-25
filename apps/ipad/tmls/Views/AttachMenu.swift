@@ -97,6 +97,7 @@ private struct Camera: UIViewControllerRepresentable {
 
 /// What goes along with the next message
 struct AttachmentList: View {
+    @Environment(\.theme) private var theme
     let session: SessionModel
 
     var body: some View {
@@ -126,7 +127,7 @@ struct AttachmentList: View {
                         .buttonStyle(.borderless)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(.background.secondary, in: .rect(cornerRadius: 16))
+                        .background(theme.card.colour, in: .rect(cornerRadius: 16))
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("attachment \(file.name)")
                     }

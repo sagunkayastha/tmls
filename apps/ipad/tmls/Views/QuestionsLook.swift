@@ -21,6 +21,7 @@ struct QuestionsLook: View {
 }
 
 private struct QuestionsHome: View {
+    @Environment(\.theme) private var theme
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
@@ -49,7 +50,7 @@ private struct QuestionsHome: View {
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { Color(.systemGroupedBackground).ignoresSafeArea() }
+        .ground(theme.desk)
         .animation(.smooth, value: pile.map(\.id))
         .onChange(of: pile.map(\.id)) { window.forgetLater() }
         .navigationTitle("One question at a time")
@@ -101,6 +102,7 @@ private struct CardPile: View {
 }
 
 private struct QuestionCard: View {
+    @Environment(\.theme) private var theme
     let session: SessionModel
     let inFront: Bool
     @Environment(WindowModel.self) private var window
@@ -122,7 +124,7 @@ private struct QuestionCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 30))
+        .background(theme.card.colour, in: .rect(cornerRadius: 30))
         .overlay { RoundedRectangle(cornerRadius: 30).strokeBorder(.separator.opacity(0.6)) }
         .shadow(color: .black.opacity(inFront ? 0.10 : 0.04), radius: inFront ? 18 : 6, y: 6)
         .accessibilityElement(children: .contain)
@@ -223,6 +225,7 @@ private struct HomeTiles: View {
 }
 
 private struct Tile: View {
+    @Environment(\.theme) private var theme
     let part: GroupPart
     let title: String
     let lines: [GroupLine]
@@ -241,7 +244,7 @@ private struct Tile: View {
             .lineLimit(1)
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+            .background(theme.card.colour, in: .rect(cornerRadius: 20))
             .contentShape(.rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)

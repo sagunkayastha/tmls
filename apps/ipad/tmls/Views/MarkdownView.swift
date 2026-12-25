@@ -2,10 +2,13 @@ import SwiftUI
 
 /// Claude's Markdown, which [`ChatPreparer`] has read already: drawing a long chat does no work twice
 struct MarkdownView: View {
+    @Environment(\.theme) private var theme
     let blocks: [MarkdownBlock]
+    @Environment(\.codeType) private var codeType
+    @Environment(\.roomy) private var roomy
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: roomy ? 16 : 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case let .paragraph(text):
@@ -27,18 +30,20 @@ struct MarkdownView: View {
                     TableView(rows: rows)
                 case let .code(text):
                     ScrollView(.horizontal) {
-                        Text(text).font(.callout.monospaced()).padding(12)
+                        Text(text).font(.callout.monospaced()).lineSpacing(roomy ? 4 : 0).dynamicTypeSize(codeType).padding(12)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+                    .background(theme.code.colour, in: .rect(cornerRadius: 14))
                 }
             }
         }
+        .lineSpacing(roomy ? 7 : 0)
         .textSelection(.enabled)
     }
 }
 
 private struct TableView: View {
+    @Environment(\.theme) private var theme
     let rows: [[AttributedString]]
 
     var body: some View {
@@ -47,7 +52,7 @@ private struct TableView: View {
             grid(cell: nil)
             ScrollView(.horizontal) { grid(cell: 280) }
         }
-        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+        .background(theme.code.colour, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("table")
     }

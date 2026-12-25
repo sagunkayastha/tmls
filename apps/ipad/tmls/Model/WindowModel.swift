@@ -57,7 +57,8 @@ final class WindowModel {
     var filesFill = false
     /// What is open in the files panel, on top of its list
     var stops: [FileStop] = []
-    var showsHosts = false
+    var showsSettings = false
+    var settingsPage = SettingsView.Page.look
     private(set) var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .split
     /// The card in front in the look with one question at a time
     var front: SessionID?
@@ -93,6 +94,11 @@ final class WindowModel {
         stops = []
         leaveList()
         if open == nil { closeFiles() } else { overviewOnTop = false }
+    }
+
+    func showSettings(_ page: SettingsView.Page? = nil) {
+        if let page { settingsPage = page }
+        showsSettings = true
     }
 
     // MARK: tabs

@@ -133,8 +133,10 @@ video=$!
   while true; do
     while [ ! -e "$d/look-$n" ]; do sleep 0.2; done
     look=$(cat "$d/look-$n")
+    # "size-" and a text size, or light or dark
+    case $look in size-*) what="content_size ${look#size-}" ;; *) what="appearance $look" ;; esac
     for try in 1 2 3 4 5 6; do
-      xcrun simctl ui "$name" appearance "$look" >>"$d/shots/look.log" 2>&1 &
+      xcrun simctl ui "$name" $what >>"$d/shots/look.log" 2>&1 &
       one=$!
       for _ in $(seq 50); do kill -0 $one 2>/dev/null || break; sleep 0.2; done
       if kill -0 $one 2>/dev/null; then kill -KILL $one; how=hung; elif wait $one; then how=done; else how=failed; fi

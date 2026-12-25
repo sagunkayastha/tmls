@@ -25,7 +25,7 @@ struct PageOrReason: View {
             }
         } else {
             ContentUnavailableView("Its host was removed", systemImage: "bubble.left",
-                                   description: Text("Choose the main session under Hosts, Start and overview."))
+                                   description: Text("Choose the main session in the settings, under Start."))
         }
     }
 }

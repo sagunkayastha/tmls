@@ -50,6 +50,11 @@ final class TerminalModel {
         view.terminalDelegate = self
     }
 
+    func setFont(_ points: CGFloat) {
+        guard view.font.pointSize != points else { return }
+        view.font = .monospacedSystemFont(ofSize: points, weight: .regular)
+    }
+
     /// The host hears of a new size when the view has stopped moving: tmux draws once, not for
     /// every step of an animation. The first size starts the connection.
     private func resized(cols: Int, rows: Int) {

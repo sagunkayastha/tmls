@@ -7,10 +7,15 @@ extension EnvironmentValues {
 
 /// The chat, the question if there is one, and the message box
 struct ChatPane: View {
+    @Environment(\.theme) private var theme
     let session: SessionModel
     /// A keyboard writes into the message box without a tap first
     @Environment(\.startsWriting) private var startsWriting
+    @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
+    @Environment(\.chatType) private var chatType
+    @Environment(\.codeType) private var codeType
+    @Environment(\.roomy) private var roomy
     @FocusState private var writing: Bool
 
     /// Wide enough to read, on any width
@@ -28,8 +33,10 @@ struct ChatPane: View {
     /// Where the chat ends and where the bar under it begins, on the screen. Not observed: they
     /// change with every step of a scroll.
     private final class Edges {
-        var end: CGFloat = 0
+        var end = CGFloat.infinity
         var bar: CGFloat = 0
+        /// The chat is where it opens: at first it is at its end, whatever comes
+        var settled = false
         var endInSight: Bool { end <= bar + 30 }
     }
 
@@ -52,7 +59,7 @@ struct ChatPane: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: roomy ? 26 : 18) {
                 let shown = self.shown
                 if shown.startIndex > 0 {
                     Button("Earlier", systemImage: "arrow.up") {
@@ -67,7 +74,7 @@ struct ChatPane: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("earlier")
                 }
-                ForEach(shown) { block in
+                ForEach(app.preferences.showsSteps ? Array(shown) : shown.filter(\.staysWithoutSteps)) { block in
                     BlockView(block: block)
                         // What is already there is not drawn again
                         .equatable()
@@ -85,11 +92,12 @@ struct ChatPane: View {
                 }
             }
             .scrollTargetLayout()
+            .dynamicTypeSize(chatType)
             .padding(.horizontal, 20)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end in
                 edges.end = end
                 // The end came into sight without a finger: more room, or less text
-                if away, !moving, edges.endInSight { atEnd() }
+                if away, !moving, edges.settled, edges.endInSight { atEnd() }
             }
         }
         // Margins, not padding: scrolling to the last block keeps them
@@ -103,8 +111,16 @@ struct ChatPane: View {
             if !away, !moving { position.scrollTo(edge: .bottom) }
         }
         .onAppear {
-            if away, let place = window.places[session.id] { position.scrollTo(id: place, anchor: .bottom) }
+            if app.preferences.opensAtEnd { atEnd() } else { toPlace() }
         }
+        // Other sizes move all that is above
+        .onChange(of: [chatType, codeType]) { toPlace() }
+        .onChange(of: [roomy, app.preferences.showsSteps]) { toPlace() }
+        .task {
+            try? await Task.sleep(for: .milliseconds(500))
+            edges.settled = true
+        }
+        .ground(theme.page)
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("chat")
         .overlay {
@@ -162,7 +178,7 @@ struct ChatPane: View {
             .animation(.smooth, value: session.attachments.map(\.id))
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bar in
                 edges.bar = bar
-                if away, !moving, edges.endInSight { atEnd() }
+                if away, !moving, edges.settled, edges.endInSight { atEnd() }
             }
         }
         // Only with a real keyboard: the screen's own would cover half of the chat
@@ -177,6 +193,11 @@ struct ChatPane: View {
         .task { await session.readAlong() }
     }
 
+    /// To where the user was, if that is not the end
+    private func toPlace() {
+        if away, let place = window.places[session.id] { position.scrollTo(id: place, anchor: .bottom) }
+    }
+
     private func atEnd() {
         window.scrolledUp.remove(session.id)
         window.firstShown[session.id] = nil
@@ -184,6 +205,7 @@ struct ChatPane: View {
 }
 
 private struct BlockView: View, Equatable {
+    @Environment(\.theme) private var theme
     let block: ChatBlock
 
     var body: some View {
@@ -199,13 +221,13 @@ private struct BlockView: View, Equatable {
                     .textSelection(.enabled)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(.fill.tertiary, in: .rect(cornerRadius: 20))
+                    .background(theme.bubble.colour, in: .rect(cornerRadius: 20))
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 60)
             case .note, .reply, .tool:
                 Label(item.text, systemImage: item.failed ? "exclamationmark.triangle" : "info.circle")
                     .font(.footnote)
-                    .foregroundStyle(item.failed && !item.rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(item.failed && !item.rejected ? AnyShapeStyle(theme.failed.colour) : AnyShapeStyle(.secondary))
                     .textSelection(.enabled)
             }
         }
@@ -215,24 +237,27 @@ private struct BlockView: View, Equatable {
 /// Tools used in a row: one line that unfolds, and the changes to files
 private struct ToolsView: View {
     let items: [ChatItem]
+    @Environment(AppModel.self) private var app
     @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button { withAnimation(.smooth) { open.toggle() } } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: failures > 0 ? "exclamationmark.triangle" : "wrench.and.screwdriver")
-                    Text(summary).multilineTextAlignment(.leading)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .rotationEffect(.degrees(open ? 90 : 0))
+            if app.preferences.showsSteps || failures > 0 {
+                Button { withAnimation(.smooth) { open.toggle() } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: failures > 0 ? "exclamationmark.triangle" : "wrench.and.screwdriver")
+                        Text(summary).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                    }
+                    .foregroundStyle(.secondary)
+                    .contentShape(.rect)
                 }
-                .foregroundStyle(.secondary)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .hoverEffect()
+                .accessibilityHint(open ? "Hides the steps" : "Shows the steps")
             }
-            .buttonStyle(.plain)
-            .hoverEffect()
-            .accessibilityHint(open ? "Hides the steps" : "Shows the steps")
             ForEach(items, id: \.id) { item in
                 if open || item.changesFile {
                     ToolCard(item: item)
@@ -267,7 +292,9 @@ private struct ToolsView: View {
 }
 
 private struct ToolCard: View {
+    @Environment(\.theme) private var theme
     let item: ChatItem
+    @Environment(\.codeType) private var codeType
     @State private var whole = false
     private static let most = 14
 
@@ -288,12 +315,14 @@ private struct ToolCard: View {
                 }
             }
             .font(.footnote.monospaced())
+            .dynamicTypeSize(codeType)
             .textSelection(.enabled)
             if let output = item.output, !output.isEmpty, !item.changesFile || item.failed {
                 Divider()
                 Text(output)
                     .font(.footnote.monospaced())
-                    .foregroundStyle(item.failed && !item.rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .dynamicTypeSize(codeType)
+                    .foregroundStyle(item.failed && !item.rejected ? AnyShapeStyle(theme.failed.colour) : AnyShapeStyle(.secondary))
                     .lineLimit(whole ? nil : Self.most)
                     .textSelection(.enabled)
             }
@@ -304,17 +333,18 @@ private struct ToolCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+        .background(theme.code.colour, in: .rect(cornerRadius: 14))
     }
 
     private func colour(of line: Substring) -> Color {
-        guard item.changesFile else { return .primary }
-        return line.hasPrefix("+ ") ? .green : line.hasPrefix("- ") ? .red : .primary
+        guard item.changesFile else { return theme.text.colour }
+        return line.hasPrefix("+ ") ? theme.added.colour : line.hasPrefix("- ") ? theme.failed.colour : theme.text.colour
     }
 }
 
 /// Messages on their way
 private struct OutgoingList: View {
+    @Environment(\.theme) private var theme
     let session: SessionModel
     @Environment(WindowModel.self) private var window
 
@@ -341,7 +371,7 @@ private struct OutgoingList: View {
             .buttonStyle(.borderless)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.background.secondary, in: .rect(cornerRadius: 18))
+            .background(theme.card.colour, in: .rect(cornerRadius: 18))
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -360,6 +390,8 @@ private struct OutgoingList: View {
 private struct MessageBox: View {
     let session: SessionModel
     let focused: FocusState<Bool>.Binding
+    @Environment(AppModel.self) private var app
+    @Environment(\.chatType) private var chatType
 
     var body: some View {
         @Bindable var session = session
@@ -368,12 +400,13 @@ private struct MessageBox: View {
                 .buttonStyle(.bordered)
             TextField("Message", text: $session.draft, prompt: Text(hint), axis: .vertical)
                 .lineLimit(1...8)
+                .dynamicTypeSize(chatType)
                 .focused(focused)
                 .padding(.vertical, 8)
                 .padding(.leading, 2)
                 // A keyboard's Return sends; with Shift, or on the screen's keyboard, it is a new line
                 .onKeyPress(.return, phases: .down) { press in
-                    guard !press.modifiers.contains(.shift) else { return .ignored }
+                    guard app.preferences.returnSends, !press.modifiers.contains(.shift) else { return .ignored }
                     session.submit()
                     return .handled
                 }
@@ -383,7 +416,8 @@ private struct MessageBox: View {
                     .buttonStyle(.bordered)
             } else {
                 Button("Send", systemImage: "arrow.up") { session.submit() }
-                    .buttonStyle(.borderedProminent)
+                    .prominent()
+                    .keyboardShortcut(.return)
                     .disabled(!session.canSubmit)
             }
         }

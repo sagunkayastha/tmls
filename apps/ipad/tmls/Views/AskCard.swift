@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The question of a session with its answers. Solid, not glass: what it says must be easy to read.
 struct AskCard: View {
+    @Environment(\.theme) private var theme
     let session: SessionModel
     /// Without an edge of its own, inside another card
     var bare = false
@@ -24,7 +25,7 @@ struct AskCard: View {
                     } label: {
                         Text("Open terminal").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominent()
                 }
             }
         case let .permission(dialog):
@@ -91,7 +92,7 @@ struct AskCard: View {
         switch session.answering {
         case .no, .failed:
             if case let .failed(why) = session.answering {
-                Label(why, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.red)
+                Label(why, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(theme.failed.colour)
             }
             HStack(spacing: 10) {
                 Button { session.answer(dialog, number: nil) } label: {
@@ -102,7 +103,7 @@ struct AskCard: View {
                 Button { session.answer(dialog, number: 1) } label: {
                     Text("Approve").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominent()
                 if dialog.choices.count > 2 {
                     Menu("Other answers", systemImage: "ellipsis") {
                         ForEach(dialog.choices.dropFirst().dropLast(), id: \.number) { choice in
@@ -133,9 +134,12 @@ struct AskCard: View {
 
 /// Everything Claude wants to run or change. Never cut: where it scrolls it says so.
 private struct DialogText: View {
+    @Environment(\.theme) private var theme
     let lines: [String]
     /// The height to scroll in, or none to show all of it
     let scrolls: CGFloat?
+
+    @Environment(\.codeType) private var codeType
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -152,13 +156,14 @@ private struct DialogText: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+        .background(theme.code.colour, in: .rect(cornerRadius: 14))
         .accessibilityIdentifier("dialogText")
     }
 
     private var text: some View {
         Text(unindented.joined(separator: "\n"))
             .font(.callout.monospaced())
+            .dynamicTypeSize(codeType)
             .foregroundStyle(.primary)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)

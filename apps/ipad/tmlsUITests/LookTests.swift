@@ -295,13 +295,97 @@ final class LookTests: XCTestCase {
         try shot("questions-session")
     }
 
+    private func openSettings(_ page: String) {
+        any("settingsButton").tap()
+        settingsPage(page)
+    }
+
+    private func settingsPage(_ page: String) {
+        let tab = app.buttons[page].firstMatch
+        appears(tab, "the settings' tab \(page)")
+        tab.tap()
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Every page of the settings in light, dark and with large text; a theme, the sizes and the
+    /// switches act at once, leave the chat where it is, and are there after a new start
+    func testSettings() throws {
+        try connect("settings")
+        startInMainChat()
+        let pages = ["Look", "Chat", "Start", "Machines", "About"]
+        let line = text("All 12 tests")
+        appears(line, "the chat")
+        let small = line.frame.height
+        for look in ["light", "dark"] {
+            try appearance(look)
+            openSettings("Look")
+            for page in pages {
+                settingsPage(page)
+                try shot("\(page.lowercased())-\(look)")
+            }
+            app.buttons["Done"].firstMatch.tap()
+        }
+        try appearance("light")
+        for theme in ["clay", "slate", "forest", "black", "contrast"] {
+            openSettings("Look")
+            any("theme \(theme)").tap()
+            app.buttons["Done"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 1)
+            try shot("chat-\(theme)")
+            XCTAssertTrue(line.exists, "the chat after \(theme)")
+        }
+        openSettings("Look")
+        any("theme clay").tap()
+        let sample = any("sample")
+        let before = sample.frame.height
+        any("chatSize").adjust(toNormalizedSliderPosition: 1)
+        any("codeSize").adjust(toNormalizedSliderPosition: 1)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertGreaterThan(sample.frame.height, before * 1.3, "the sample does not grow")
+        try shot("look-sizes")
+        app.buttons["Done"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        try shot("chat-large")
+        endInSight("with large text")
+        app.terminate()
+        app.launch()
+        appears(app.navigationBars["api-refactor"], "the main session after a new start")
+        appears(line, "the chat after a new start")
+        hideKeyboard()
+        XCTAssertGreaterThan(line.frame.height, small * 1.3, "the size was not kept")
+        openSettings("Chat")
+        let steps = any("showsSteps").switches.firstMatch
+        (steps.exists ? steps : any("showsSteps")).tap()
+        app.buttons["Done"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        try shot("chat-without-steps")
+        // The iPad's own size on top of nothing
+        openSettings("Look")
+        any("chatSize").adjust(toNormalizedSliderPosition: 0.34)
+        any("codeSize").adjust(toNormalizedSliderPosition: 0.34)
+        app.buttons["Done"].firstMatch.tap()
+        try appearance("size-accessibility-extra-extra-extra-large")
+        openSettings("Look")
+        for page in pages {
+            settingsPage(page)
+            try shot("\(page.lowercased())-largest")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        for page in pages {
+            settingsPage(page)
+            try shot("\(page.lowercased())-largest-upright")
+        }
+        app.buttons["Done"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        try shot("chat-largest-upright")
+        XCTAssertTrue(onScreen(any("settingsButton")), "the settings' button upright")
+    }
+
     /// An app that starts in the main chat, without the list
     private func startInMainChat() {
-        openList()
-        app.buttons["Hosts"].tap()
-        app.staticTexts["Start and overview"].firstMatch.tap()
+        openSettings("Start")
         choose("mainSession", "api-refactor on desk")
-        app.navigationBars["Start and overview"].buttons.firstMatch.tap()
         app.buttons["Done"].tap()
         app.terminate()
         app.launch()
@@ -409,8 +493,7 @@ final class LookTests: XCTestCase {
     /// The settings of the two halves, the overview, and an app that starts in the main chat
     func testStart() throws {
         try connect("start")
-        app.buttons["Hosts"].tap()
-        app.staticTexts["Start and overview"].firstMatch.tap()
+        openSettings("Start")
         choose("mainSession", "api-refactor on desk")
         // The first half starts as "Sessions" with all of them
         let names = app.textFields["Sessions 1"]
@@ -424,7 +507,6 @@ final class LookTests: XCTestCase {
         choose("Folder host 2", "desk")
         fill("Folder 2", folder.path + "/side")
         try shot("start-settings")
-        app.navigationBars["Start and overview"].buttons.firstMatch.tap()
         app.buttons["Done"].tap()
 
         appears(text("Choose a date format for the invoices"), "the first half's file")

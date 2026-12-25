@@ -9,6 +9,7 @@ final class AppModel {
     private(set) var publicKey: String?
     private(set) var keyProblem: String?
     let log = AppLog()
+    let preferences = Preferences()
     /// The session whose chat the app opens with
     private(set) var main: SessionID?
     /// The two halves of the overview

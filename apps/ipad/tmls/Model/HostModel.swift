@@ -85,6 +85,27 @@ final class HostModel: Identifiable {
         }
     }
 
+    /// In a few words, for the settings
+    var status: String {
+        if let problem { return problem.title }
+        return state == .online ? "Connected, \(sessions.count) \(sessions.count == 1 ? "session" : "sessions")" : "Connecting"
+    }
+
+    /// When its list was last there
+    private(set) var lastOnline: Date? {
+        get {
+            access(keyPath: \.lastOnline)
+            return (UserDefaults.standard.dictionary(forKey: "lastOnline")?["\(id)"] as? Date)
+        }
+        set {
+            withMutation(keyPath: \.lastOnline) {
+                var all = UserDefaults.standard.dictionary(forKey: "lastOnline") ?? [:]
+                all["\(id)"] = newValue
+                UserDefaults.standard.set(all, forKey: "lastOnline")
+            }
+        }
+    }
+
     func connect() {
         close()
         guard let login = app.login(for: address) else { return }
@@ -158,6 +179,7 @@ final class HostModel: Identifiable {
     fileprivate func changed(_ generation: Int, to state: HostState) {
         guard generation == self.generation else { return }
         let cameUp = state == .online && self.state != .online
+        if state == .online || self.state == .online { lastOnline = .now }
         self.state = state
         switch state {
         case let .offline(detail): lost = detail

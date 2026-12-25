@@ -1,6 +1,6 @@
 # iPad app: Linux tests, an unsigned .ipa, and the app in the iPad simulator.
 # Uses no secrets; the token can only read.
-# A push runs the core's tests, the .ipa and one short look in the simulator (Smoke). In the commit
+# A push runs the core's tests, the .ipa and two short looks in the simulator (Smoke, Settings). In the commit
 # text, "[full]" adds the core on a Mac and the four long parts, "[only Saved]" (or Start, Question,
 # Terminal) runs that part instead of Smoke.
 #
@@ -164,8 +164,8 @@ jobs:
           contains(github.event.head_commit.message, '[only Question]') && '["Question"]' ||
           contains(github.event.head_commit.message, '[only Saved]') && '["Saved"]' ||
           contains(github.event.head_commit.message, '[only Terminal]') && '["Terminal"]' ||
-          contains(github.event.head_commit.message, '[full]') && '["Smoke", "Start", "Question", "Saved", "Terminal"]' ||
-          '["Smoke"]') }}
+          contains(github.event.head_commit.message, '[full]') && '["Smoke", "Settings", "Start", "Question", "Saved", "Terminal"]' ||
+          '["Smoke", "Settings"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:

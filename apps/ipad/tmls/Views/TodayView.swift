@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The second start page: two halves of the same size, each a group of sessions with its files
 struct OverviewView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @State private var wide = true
@@ -13,7 +14,7 @@ struct OverviewView: View {
             } description: {
                 Text("Add a computer with tmux that you reach over SSH.")
             } actions: {
-                Button("Add a host") { window.showsHosts = true }.buttonStyle(.glassProminent)
+                Button("Add a host") { window.showSettings(.machines) }.prominent()
             }
         } else {
             let halves = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 16))
@@ -40,12 +41,13 @@ struct OverviewView: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height } action: { wide = $0 }
-            .background { Color(.systemGroupedBackground).ignoresSafeArea() }
+            .ground(theme.desk)
         }
     }
 }
 
 private struct HalfView: View {
+    @Environment(\.theme) private var theme
     let group: GroupModel
     let columns: Int
     @Environment(AppModel.self) private var app
@@ -85,7 +87,7 @@ private struct HalfView: View {
                 }
                 if group.settings.isEmpty {
                     Text("Choose its sessions and its folder.").foregroundStyle(.secondary)
-                    Button("Set up") { window.showsHosts = true }.buttonStyle(.bordered)
+                    Button("Set up") { window.showSettings(.start) }.buttonStyle(.bordered)
                 } else if columns == 2, !size.isAccessibilitySize {
                     HStack(alignment: .top, spacing: 20) {
                         parts(Array(lines.prefix(2)))
@@ -101,7 +103,7 @@ private struct HalfView: View {
         .scrollBounceBehavior(.basedOnSize)
         .refreshable { app.refresh() }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 26))
+        .background(theme.card.colour, in: .rect(cornerRadius: 26))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("half \(group.id + 1)")
     }

@@ -32,6 +32,11 @@ struct SessionCommands: Commands {
     @FocusedValue(\.window) private var window
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { window?.showSettings() }
+                .keyboardShortcut(",")
+                .disabled(window == nil)
+        }
         CommandMenu("Session") {
             Button(app.main?.name ?? "Main Session") { withAnimation(.smooth) { window?.showMain() } }
                 .keyboardShortcut("1")
@@ -78,6 +83,22 @@ extension SessionCommands {
     }
 }
 
+/// The user's colours and text sizes. A sheet does not have them from the page under it.
+private struct Styled: ViewModifier {
+    let preferences: Preferences
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(preferences.theme.text.colour, preferences.theme.dim.colour)
+            .tint(preferences.theme.accent.ink.colour)
+            .environment(\.theme, preferences.theme)
+            .environment(\.chatType, size.larger(by: preferences.chatSize))
+            .environment(\.codeType, size.larger(by: preferences.codeSize))
+            .environment(\.roomy, preferences.roomy)
+    }
+}
+
 struct RootView: View {
     let app: AppModel
     @State private var window: WindowModel
@@ -109,7 +130,14 @@ struct RootView: View {
             .environment(app)
             .environment(window)
             .focusedSceneValue(\.window, window)
-            .sheet(isPresented: $window.showsHosts) { HostsView().environment(app).environment(window) }
+            .sheet(isPresented: $window.showsSettings) {
+                SettingsView()
+                    .environment(app)
+                    .environment(window)
+                    .modifier(Styled(preferences: app.preferences))
+            }
+            .background { WindowStyle(style: app.preferences.style) }
+            .modifier(Styled(preferences: app.preferences))
             .alert("New host", isPresented: $asksTrust, presenting: toTrust) { host in
                 Button("Trust this host") { if let key = host.newKey { host.trust(key.key) } }
                 Button("Not now", role: .cancel) { host.distrust() }
@@ -131,9 +159,9 @@ struct RootView: View {
 
     private var change: AnyTransition { calm ? .opacity : .opacity.combined(with: .scale(scale: 0.96)) }
 
-    /// The host to ask about now. None while the hosts sheet or the question before is up: an
+    /// The host to ask about now. None while the settings or the question before is up: an
     /// alert that comes at the same moment is lost.
     private var nextToTrust: HostModel.ID? {
-        asksTrust || window.showsHosts ? nil : app.hostToTrust?.id
+        asksTrust || window.showsSettings ? nil : app.hostToTrust?.id
     }
 }

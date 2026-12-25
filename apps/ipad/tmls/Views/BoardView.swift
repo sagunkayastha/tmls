@@ -36,6 +36,7 @@ struct EmptyTab: View {
 
 /// The page behind the Overview button: the two halves, or the board
 struct OverviewPage: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
 
@@ -53,7 +54,7 @@ struct OverviewPage: View {
                 if window.showsBoard { BoardView() } else { OverviewView() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { Color(.systemGroupedBackground).ignoresSafeArea() }
+            .ground(theme.desk)
         }
     }
 
@@ -152,6 +153,7 @@ private struct OldestCard: View {
 }
 
 private struct BoardCard: View {
+    @Environment(\.theme) private var theme
     let session: SessionModel
     let namesHost: Bool
     @Environment(WindowModel.self) private var window
@@ -172,7 +174,7 @@ private struct BoardCard: View {
             .multilineTextAlignment(.leading)
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+            .background(theme.card.colour, in: .rect(cornerRadius: 22))
             .overlay { if waits { RoundedRectangle(cornerRadius: 22).strokeBorder(.orange, lineWidth: 2) } }
             .opacity(session.hostState == .online ? 1 : 0.55)
             .contentShape(.rect(cornerRadius: 22))

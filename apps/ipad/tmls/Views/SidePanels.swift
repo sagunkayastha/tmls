@@ -152,11 +152,12 @@ struct SidePanels<Content: View>: View {
 }
 
 private struct PanelEdge: ViewModifier {
+    @Environment(\.theme) private var theme
     let shadow: Bool
 
     func body(content: Content) -> some View {
         content.background {
-            Color(.systemBackground)
+            theme.page.colour
                 .shadow(color: .black.opacity(shadow ? 0.22 : 0), radius: 16)
                 .overlay { Rectangle().strokeBorder(.separator, lineWidth: 0.5) }
                 .ignoresSafeArea()

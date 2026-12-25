@@ -1,75 +1,76 @@
 import SwiftUI
 
-/// The hosts, this iPad's key and the log
-struct HostsView: View {
+/// The computers, how they are reached, and this iPad's key
+struct MachineSettings: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var app
-    @Environment(WindowModel.self) private var window
-    @Environment(\.dismiss) private var dismiss
     @State private var path: [HostAddress.ID] = []
-
-    /// "0.2.0, build 12"
-    private static let version: String = {
-        let info = Bundle.main.infoDictionary
-        let text = { (key: String) in info?[key] as? String ?? "?" }
-        return "\(text("CFBundleShortVersionString")), build \(text("CFBundleVersion"))"
-    }()
 
     var body: some View {
         NavigationStack(path: $path) {
             Form {
-                Section("Hosts") {
+                Section("Computers") {
                     ForEach(app.hosts) { host in
                         NavigationLink(value: host.id) {
-                            LabeledContent(host.label, value: host.problem?.title ?? "\(host.sessions.count) sessions")
+                            LabeledContent {
+                                Text(host.status)
+                            } label: {
+                                Text(host.label)
+                                if let through = app.host(host.address.through ?? host.id), through !== host {
+                                    Text("Through \(through.shortName)")
+                                }
+                            }
                         }
                     }
                     Button("Add a host", systemImage: "plus") { path.append(UUID()) }
                         .accessibilityIdentifier("addHost")
                 }
-                Section {
-                    Picker("Look", selection: Binding(get: { window.look }, set: { window.show($0) })) {
-                        ForEach(WindowModel.Look.allCases, id: \.self) { Text($0.title) }
+                let elsewhere = app.sessions.filter { $0.row.attach != nil }
+                if !elsewhere.isEmpty {
+                    Section {
+                        ForEach(elsewhere) { session in
+                            LabeledContent(session.row.name, value: session.hostState != .online ? "Not reached" : session.row.state.words)
+                        }
+                    } header: {
+                        Text("Sessions elsewhere")
+                    } footer: {
+                        Text("They run where only one of your computers reaches them. That computer's file ~/.config/tmls/chat-hosts.json says how.")
                     }
-                    NavigationLink("Start and overview") { StartSettings() }
-                } footer: {
-                    Text("The session the app opens with, and the two halves of the overview.")
                 }
                 Section {
                     if let key = app.publicKey {
-                        Text(key)
-                            .font(.footnote.monospaced())
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("publicKey")
+                        LabeledContent("Public key") {
+                            Text(key)
+                                .font(.footnote.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: 260)
+                                .accessibilityIdentifier("publicKey")
+                        }
                         Button("Copy public key", systemImage: "doc.on.doc") { UIPasteboard.general.string = key }
                         ShareLink("Share public key", item: key)
                     }
                     if let problem = app.keyProblem {
-                        Text(problem).foregroundStyle(.red)
+                        Text(problem).foregroundStyle(theme.failed.colour)
                         Button("Try again") { app.loadKey() }
                     }
                 } header: {
                     Text("This iPad's key")
                 } footer: {
-                    Text("Add this line to ~/.ssh/authorized_keys on each host. The private key stays in this iPad's Keychain.")
-                }
-                Section {
-                    NavigationLink("Log") { LogView(log: app.log) }
-                    LabeledContent("Version", value: Self.version)
+                    Text("Add this line to ~/.ssh/authorized_keys on each host. The private key stays in this iPad's Keychain and is never shown.")
                 }
             }
-            .navigationTitle("Hosts")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Machines")
+            .settingsBar()
             .navigationDestination(for: HostAddress.ID.self) { id in
-                HostEditor(id: id, host: app.hosts.first { $0.id == id }) { path = [] }
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                HostEditor(id: id, host: app.host(id)) { path = [] }
             }
         }
     }
 }
 
 private struct HostEditor: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var app
     let host: HostModel?
     let finished: () -> Void
@@ -108,6 +109,13 @@ private struct HostEditor: View {
                 Text("The name stands beside sessions when they are on more than one computer. The second address is the same computer in your private network, for when it does not answer at the first. \"Through\" is another host here that passes the connection on when this iPad does not reach the computer itself; this iPad's key must be on both.")
             }
             if let host {
+                Section("Connection") {
+                    LabeledContent("Status", value: host.status).accessibilityIdentifier("hostStatus")
+                    if host.state != .online, let last = host.lastOnline {
+                        LabeledContent("Last connected", value: last.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    Button("Test the connection") { host.connect() }.disabled(host.state == .connecting)
+                }
                 Section {
                     if host.hasKey {
                         Button("Forget host key", role: .destructive) { asksForget = true }
@@ -131,6 +139,7 @@ private struct HostEditor: View {
                 }
             }
         }
+        .ground(theme.desk)
         .navigationTitle(host?.label ?? "New host")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -172,6 +181,7 @@ private struct HostEditor: View {
 }
 
 struct LogView: View {
+    @Environment(\.theme) private var theme
     let log: AppLog
 
     var body: some View {
@@ -184,6 +194,7 @@ struct LogView: View {
                 .accessibilityIdentifier("logText")
         }
         .defaultScrollAnchor(.bottom)
+        .ground(theme.desk)
         .navigationTitle("Log")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -46,7 +46,7 @@ struct StartSettings: View {
             }
         }
         .navigationTitle("Start and overview")
-        .navigationBarTitleDisplayMode(.inline)
+        .settingsBar()
         .onAppear {
             guard groups.isEmpty else { return }
             (main, groups) = (app.main, app.groups.map(\.settings))

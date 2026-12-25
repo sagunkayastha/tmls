@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The files of the open chat: what it changed or named, newest first. A tap opens one here. Nothing is read before it is wanted, and nothing is ever written.
 struct FilesPanel: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
 
@@ -15,6 +16,8 @@ struct FilesPanel: View {
                     ContentUnavailableView("No session is open", systemImage: "folder")
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ground(theme.page)
             .navigationTitle("Files")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { PanelBar(window: window) }
