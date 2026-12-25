@@ -72,10 +72,10 @@ PS1='$ ' exec sh
 C
 # The files of the two halves; the second half has one old file and two missing ones
 now=$(date +%Y-%m-%dT%H:%M:%S%z | sed -E 's/(..)$/:\1/')
-file() { echo "{\"schema\": 1, \"updated\": \"$2\", \"stale_after_min\": 75, \"error\": null, \"data\": {\"items\": [$3]}}" > "$d/$1.json"; }
-half() { mkdir -p "$d/$1"; file "$1/$2" "$3" "$4"; }
+file() { echo "{\"schema\": 1, \"updated\": \"$2\", \"stale_after_min\": 75, \"error\": null, \"data\": {\"items\": [$3]${4:+, \"total\": $4}}}" > "$d/$1.json"; }
+half() { mkdir -p "$d/$1"; file "$1/$2" "$3" "$4" "${5:-}"; }
 half shop waiting "$now" '{"title": "Choose a date format for the invoices", "from": "web-shop", "since": "2026-01-02T03:04:05-07:00"},
-  {"title": "This one is live too", "session": "api-refactor"}, {"title": "Pick two photos for the cover", "from": "photo-sort"},
+  {"title": "api-refactor", "session": "api-refactor"}, {"title": "Name the new table", "session": "api-refactor"}, {"title": "Pick two photos for the cover", "from": "photo-sort"},
   {"title": "Order seeds", "from": "garden"}'
 half shop running "$now" ''
 half shop failed "$now" '{"title": "nightly copy", "detail": "The disk was full at 03:10"}'
@@ -85,7 +85,7 @@ long='Compare the two ways to sort the reading list and say which of them the sh
 more='The first sorts by year and puts the unread ones last, the second keeps the order in which they came and marks what was read'
 half side waiting "$now" "$(for i in 0 1 2 3 4 5 6 7 8 9; do [ $i = 0 ] || printf ', '
   printf '{"title": "%s use %s", "detail": "%s", "from": "book-shelf", "since": "2026-01-0%sT03:04:05-07:00"}' "$long" $i "$more" $((i + 1 > 9 ? 9 : i + 1)); done)"
-half side results "2026-01-02T03:04:05-07:00" '{"title": "Reading list", "detail": "Sorted by year"}'
+half side results "2026-01-02T03:04:05-07:00" '{"title": "Reading list", "detail": "Sorted by year"}' 4
 # The files it names, in the folder it is in: a page, a drawing, code
 ( cd "$d/desk/home"
   mkdir -p projects/shop

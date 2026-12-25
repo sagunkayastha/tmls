@@ -38,6 +38,23 @@ pub struct ChatItem {
     /// What the tool gave back; `None` while it runs
     pub output: Option<String>,
     pub failed: bool,
+    /// What Claude asks the user with this tool; empty for every other one
+    pub questions: Vec<Question>,
+}
+
+/// One question with choices, whole
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Question {
+    pub text: String,
+    /// More than one choice may be taken
+    pub several: bool,
+    pub options: Vec<QuestionOption>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct QuestionOption {
+    pub label: String,
+    pub detail: String,
 }
 
 /// Prints `SIZE START` and the lines from byte START to SIZE, without the pictures in them; or
@@ -138,7 +155,7 @@ impl Conversation {
             return None;
         }
         self.items.push(ChatItem {
-            id, kind, text, subject: String::new(), detail: String::new(), output: None, failed: false,
+            id, kind, text, subject: String::new(), detail: String::new(), output: None, failed: false, questions: Vec::new(),
         });
         Some(())
     }
@@ -214,6 +231,9 @@ impl Conversation {
                     if self.add(id.clone(), ChatKind::Tool, name.into()).is_some() {
                         let item = self.items.last_mut()?;
                         (item.subject, item.detail) = used_on(&block["input"]);
+                        if name == "AskUserQuestion" {
+                            item.questions = questions(&block["input"]).unwrap_or_default();
+                        }
                         if let Some(used) = block["id"].as_str() {
                             self.running.insert(used.into(), id);
                         }
@@ -238,6 +258,21 @@ impl Conversation {
         item.failed = block["is_error"].as_bool() == Some(true);
         Some(())
     }
+}
+
+/// None when a part is missing: half a question would mislead
+fn questions(input: &Value) -> Option<Vec<Question>> {
+    let words = |value: &Value| value.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    input["questions"].as_array()?.iter().map(|question| {
+        let options = question["options"].as_array()?.iter().map(|option| {
+            Some(QuestionOption { label: words(&option["label"])?, detail: words(&option["description"]).unwrap_or_default() })
+        });
+        Some(Question {
+            text: words(&question["question"])?,
+            several: question["multiSelect"].as_bool() == Some(true),
+            options: options.collect::<Option<_>>()?,
+        })
+    }).collect()
 }
 
 fn short(text: &str) -> String {
@@ -339,6 +374,21 @@ mod tests {
         assert_eq!((items[2].output.as_deref(), items[2].failed), (Some("no water"), true));
         assert_eq!((items[3].subject.as_str(), items[3].detail.as_str()), ("/garden/list.txt", "- dry\n+ wet\n+ green"));
         assert_eq!(items[3].output, None);
+    }
+
+    #[test]
+    fn a_question_has_its_choices() {
+        let ask = r#"{"type":"assistant","uuid":"a","message":{"content":[{"type":"tool_use","id":"t1","name":"AskUserQuestion","input":{"questions":[
+            {"question":"Which bed?","header":"Bed","multiSelect":true,"options":[{"label":"North","description":"In the shade"},{"label":"South"}]}]}}]}}"#
+            .replace('\n', "");
+        let items = read(&[&ask]);
+        let option = |label: &str, detail: &str| QuestionOption { label: label.into(), detail: detail.into() };
+        assert_eq!(items[0].questions, [Question {
+            text: "Which bed?".into(), several: true, options: vec![option("North", "In the shade"), option("South", "")],
+        }]);
+        // Half of it would mislead
+        assert_eq!(read(&[&ask.replace(r#""label":"South""#, r#""name":"South""#)])[0].questions, []);
+        assert_eq!(read(&[&ask, r#"{"type":"user","uuid":"b","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"North"}]}}"#])[0].output.as_deref(), Some("North"));
     }
 
     #[test]

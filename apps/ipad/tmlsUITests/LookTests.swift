@@ -495,6 +495,8 @@ final class LookTests: XCTestCase {
         appears(app.navigationBars["web-page"], "the last question")
         appears(app.buttons["Open terminal"], "the way to the terminal")
         XCTAssertFalse(app.buttons["Approve"].exists)
+        appears(text("Which colour?"), "what it asks")
+        XCTAssertTrue(text("Teal").exists && text("Warmer, close to the logo").exists, "the choices")
         try shot("unclear")
         app.buttons["Open terminal"].tap()
         appears(any("terminal"), "the terminal")
@@ -558,7 +560,9 @@ final class LookTests: XCTestCase {
 
         appears(text("Choose a date format for the invoices"), "the first half's file")
         XCTAssertTrue(text("nightly copy").exists && text("weather-map").exists, "failed and results")
-        XCTAssertFalse(text("This one is live too").exists, "a session is there twice")
+        XCTAssertTrue(text("Name the new table").exists, "what the file says beside a live session")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "line api-refactor").count, 1, "a session is there twice")
+        XCTAssertEqual(any("missing New results").label, "3 more, not in this list")
         XCTAssertFalse(text("Order seeds").exists, "more than three")
         XCTAssertTrue(text("Old, from").exists, "an old file does not say so")
         XCTAssertTrue(text("No file").exists, "a missing file does not say so")
@@ -580,8 +584,8 @@ final class LookTests: XCTestCase {
         any("overviewButton").tap()
         appears(app.navigationBars["Overview"], "the overview after the button")
 
-        // Four in the first half, eleven in the second
-        for (half, count) in [(1, "4"), (2, "11")] {
+        // Five in the first half, eleven in the second
+        for (half, count) in [(1, "5"), (2, "11")] {
             let heading = any("half \(half)").descendants(matching: .any)["part Waits for you"].firstMatch
             let right = expectation(for: NSPredicate(format: "label CONTAINS %@", count), evaluatedWith: heading)
             XCTAssertEqual(XCTWaiter.wait(for: [right], timeout: 20), .completed, "half \(half): \(heading.label)")

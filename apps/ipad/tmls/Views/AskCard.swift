@@ -15,9 +15,20 @@ struct AskCard: View {
         case .nothing:
             EmptyView()
         case .unclear:
+            let questions = session.questions
             card {
-                marked("It waits for an answer", "questionmark.circle.fill", .orange).font(.headline)
-                Text("This question can only be answered in the terminal.").foregroundStyle(.secondary)
+                if questions.isEmpty {
+                    marked("It waits for an answer", "questionmark.circle.fill", .orange).font(.headline)
+                } else {
+                    AtMost(height: 420) {
+                        ViewThatFits(in: .vertical) {
+                            QuestionTexts(questions: questions)
+                            ScrollView { QuestionTexts(questions: questions) }.scrollIndicators(.visible)
+                        }
+                    }
+                }
+                Text(questions.count > 1 ? "These questions can only be answered in the terminal." : "This question can only be answered in the terminal.")
+                    .foregroundStyle(.secondary)
                 if window.pane(of: session) != .terminal || window.open != session.id {
                     Button {
                         window.show(.terminal, of: session)
@@ -129,6 +140,40 @@ struct AskCard: View {
                 .transition(.scale(0.8).combined(with: .opacity))
                 .sensoryFeedback(.success, trigger: yes, condition: { _, _ in true })
         }
+    }
+}
+
+/// Questions with their choices, to read; the answer is given in the terminal
+private struct QuestionTexts: View {
+    let questions: [Question]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
+                VStack(alignment: .leading, spacing: 10) {
+                    Label {
+                        Text(question.text)
+                    } icon: {
+                        Image(systemName: "questionmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .orange)
+                    }
+                    .font(.headline)
+                    if question.several { Text("More than one may be chosen").font(.footnote).foregroundStyle(.secondary) }
+                    ForEach(Array(question.options.enumerated()), id: \.offset) { at, option in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(at + 1).").monospacedDigit().foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.label).fontWeight(.medium)
+                                if !option.detail.isEmpty { Text(option.detail).font(.subheadline).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("questionTexts")
     }
 }
 

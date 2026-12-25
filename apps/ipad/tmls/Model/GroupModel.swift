@@ -106,7 +106,14 @@ final class GroupModel: Identifiable {
         }
     }
 
-    /// The live sessions and what the files add. A session that is in both is there once.
+    /// How many more there are than the file holds
+    func missing(_ part: GroupPart) -> Int {
+        guard let block = files.map({ part.block(in: $0) }), let total = block.total else { return 0 }
+        return max(0, Int(total) - block.items.count)
+    }
+
+    /// The live sessions and what the files add. What a file says of a live session stands beside it:
+    /// only a line with nothing but the session's name or title is the same one.
     func lines(_ part: GroupPart, _ app: AppModel) -> [GroupLine] {
         let live = app.sessions.filter { (part == .waiting ? $0.waits : $0.row.state == part.state) && app.group(of: $0) === self }
         var lines = live.map { session in
@@ -117,7 +124,7 @@ final class GroupModel: Identifiable {
                       session: session.id, group: id)
         }
         for (at, item) in (files.map { part.block(in: $0).items } ?? []).enumerated() {
-            if let name = item.session, live.contains(where: { $0.row.name == name }) { continue }
+            if let name = item.session, live.contains(where: { $0.row.name == name && ($0.row.name == item.title || $0.summary == item.title) }) { continue }
             // Asked on a computer that is off now
             if part == .waiting, let name = item.session, let known = app.session(named: name, near: settings.host),
                known.row.state == .waiting, !known.waits { continue }

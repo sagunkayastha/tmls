@@ -111,7 +111,7 @@ private struct HalfView: View {
     private func parts(_ parts: [(GroupPart, [GroupLine])]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(parts, id: \.0) { part, lines in
-                PartView(part: part, lines: lines, block: group.files.map { part.block(in: $0) })
+                PartView(part: part, lines: lines, block: group.files.map { part.block(in: $0) }, missing: group.missing(part))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,6 +123,8 @@ private struct PartView: View {
     let part: GroupPart
     let lines: [GroupLine]
     let block: FileBlock?
+    /// More than the file holds
+    let missing: Int
     @State private var all = false
     private static let few = 3
 
@@ -132,11 +134,11 @@ private struct PartView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(part.title)
                     if !lines.isEmpty {
-                        Text(lines.count, format: .number).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
+                        Text(lines.count + missing, format: .number).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
                     }
                 }
                 .font(.headline)
-                .animation(.smooth, value: lines.count)
+                .animation(.smooth, value: lines.count + missing)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("part \(part.title)")
@@ -151,10 +153,14 @@ private struct PartView: View {
                 }
             }
             if lines.count > Self.few {
-                Button(all ? "Show less" : "\(lines.count - Self.few) more") { withAnimation(.smooth) { all.toggle() } }
+                Button(all ? "Show less" : "\(lines.count + missing - Self.few) more") { withAnimation(.smooth) { all.toggle() } }
                     .font(.subheadline)
                     .frame(minHeight: 32)
                     .accessibilityIdentifier("more \(part.title)")
+            }
+            if missing > 0, all || lines.count <= Self.few {
+                Text("\(missing) more, not in this list").font(.subheadline).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("missing \(part.title)")
             }
         }
     }

@@ -27,6 +27,8 @@ pub struct FileBlock {
     /// Why there is nothing, or why what is there may be wrong
     pub problem: Option<String>,
     pub items: Vec<FileItem>,
+    /// How many there are in all (`data.total`), when the file holds only the first of them
+    pub total: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
@@ -93,6 +95,7 @@ fn block(text: &str) -> FileBlock {
         old_after_min: file["stale_after_min"].as_u64().and_then(|n| u32::try_from(n).ok()),
         problem: words(&file["error"]),
         items: items.iter().filter_map(item).collect(),
+        total: file["data"]["total"].as_u64().and_then(|n| u32::try_from(n).ok()),
     }
 }
 
@@ -128,7 +131,7 @@ mod tests {
     fn reads_what_is_there_and_says_what_is_not() {
         let waiting = r#"{"schema": 1, "updated": "2026-01-02T03:04:05-07:00", "stale_after_min": 75, "error": null, "data": {"items": [
             {"title": "Pick a date format", "detail": null, "from": "web-shop", "since": "2026-01-02T01:00:00-07:00", "session": "web-shop"},
-            {"detail": "no title"}, 7]}}"#;
+            {"detail": "no title"}, 7], "total": 12}}"#;
         let running = r#"{"schema": 1, "error": "half of it", "data": {"items": [{"title": "copy"}]}}"#;
         let files = parse(&format!("{waiting}{MARK}{running}{MARK}{{\"schema\": 1, \"da{MARK}{MARK}"));
         assert_eq!(files.waiting.updated.as_deref(), Some("2026-01-02T03:04:05-07:00"));
@@ -137,6 +140,7 @@ mod tests {
             title: "Pick a date format".into(), detail: None, from: Some("web-shop".into()),
             since: Some("2026-01-02T01:00:00-07:00".into()), session: Some("web-shop".into()),
         }]);
+        assert_eq!((files.waiting.total, files.running.total), (Some(12), None));
         assert_eq!((files.running.items.len(), files.running.problem.as_deref()), (1, Some("half of it")));
         assert_eq!(files.failed.problem.as_deref(), Some("the file cannot be read"));
         assert_eq!(files.results.problem.as_deref(), Some("no file"));

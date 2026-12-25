@@ -162,7 +162,7 @@ jobs:
         part: ${{ fromJSON(
           contains(github.event.head_commit.message, '[only Tables]') && '["Tables", "Start"]' ||
           contains(github.event.head_commit.message, '[only Start]') && '["Start"]' ||
-          contains(github.event.head_commit.message, '[only Question]') && '["Question"]' ||
+          contains(github.event.head_commit.message, '[only Question]') && '["Question", "Start"]' ||
           contains(github.event.head_commit.message, '[only Saved]') && '["Saved"]' ||
           contains(github.event.head_commit.message, '[only Terminal]') && '["Terminal"]' ||
           contains(github.event.head_commit.message, '[full]') && '["Smoke", "Settings", "Start", "Question", "Saved", "Terminal", "Tables"]' ||

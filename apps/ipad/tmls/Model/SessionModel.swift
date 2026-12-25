@@ -219,6 +219,16 @@ final class SessionModel: Identifiable {
 
     // MARK: messages
 
+    /// What Claude asks with choices, as its conversation has it. Only with a dialog on the screen.
+    var questions: [Question] {
+        guard asking == .unclear else { return [] }
+        for block in chat.reversed() {
+            guard case let .tools(items) = block else { continue }
+            return items.last { $0.output == nil && !$0.questions.isEmpty }?.questions ?? []
+        }
+        return []
+    }
+
     /// Whether a message goes out at once
     var takesMessages: Bool { hostState == .online && row.state != .running && row.state != .waiting && asking == .nothing }
 

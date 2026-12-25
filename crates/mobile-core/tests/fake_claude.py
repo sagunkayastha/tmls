@@ -179,6 +179,13 @@ if not os.path.exists(RECORD):
                       "new_string": "create table payments (\n  order_id bigint references orders(id),\n  amount numeric(10,2) not null\n);"}, "ok")
         used("Bash", {"command": "make test", "description": "Run the tests"}, "12 passed")
     said(last)
+    if start == "menu":
+        write({"type": "assistant", "message": {"role": "assistant", "model": "claude-opus-5-6",
+               "content": [{"type": "tool_use", "id": str(uuid.uuid4()), "name": "AskUserQuestion", "input": {"questions": [
+                   {"question": "Which colour?", "header": "Colour", "multiSelect": False, "options": [
+                       {"label": "Teal", "description": "Calm, and easy to read on white"},
+                       {"label": "Plum", "description": "Warmer, close to the logo"}]}]}}],
+               "usage": {"input_tokens": 1000, "cache_read_input_tokens": 230000}}})
 
 old = termios.tcgetattr(0)
 tty.setcbreak(0)

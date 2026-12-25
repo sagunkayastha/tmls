@@ -2234,6 +2234,10 @@ public struct ChatItem: Equatable, Hashable {
      */
     public var output: String?
     public var failed: Bool
+    /**
+     * What Claude asks the user with this tool; empty for every other one
+     */
+    public var questions: [Question]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2243,7 +2247,10 @@ public struct ChatItem: Equatable, Hashable {
          */detail: String, 
         /**
          * What the tool gave back; `None` while it runs
-         */output: String?, failed: Bool) {
+         */output: String?, failed: Bool, 
+        /**
+         * What Claude asks the user with this tool; empty for every other one
+         */questions: [Question]) {
         self.id = id
         self.kind = kind
         self.text = text
@@ -2251,6 +2258,7 @@ public struct ChatItem: Equatable, Hashable {
         self.detail = detail
         self.output = output
         self.failed = failed
+        self.questions = questions
     }
 
     
@@ -2275,7 +2283,8 @@ public struct FfiConverterTypeChatItem: FfiConverterRustBuffer {
                 subject: FfiConverterString.read(from: &buf), 
                 detail: FfiConverterString.read(from: &buf), 
                 output: FfiConverterOptionString.read(from: &buf), 
-                failed: FfiConverterBool.read(from: &buf)
+                failed: FfiConverterBool.read(from: &buf), 
+                questions: FfiConverterSequenceTypeQuestion.read(from: &buf)
         )
     }
 
@@ -2287,6 +2296,7 @@ public struct FfiConverterTypeChatItem: FfiConverterRustBuffer {
         FfiConverterString.write(value.detail, into: &buf)
         FfiConverterOptionString.write(value.output, into: &buf)
         FfiConverterBool.write(value.failed, into: &buf)
+        FfiConverterSequenceTypeQuestion.write(value.questions, into: &buf)
     }
 }
 
@@ -2459,6 +2469,10 @@ public struct FileBlock: Equatable, Hashable {
      */
     public var problem: String?
     public var items: [FileItem]
+    /**
+     * How many there are in all (`data.total`), when the file holds only the first of them
+     */
+    public var total: UInt32?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2471,11 +2485,15 @@ public struct FileBlock: Equatable, Hashable {
          */oldAfterMin: UInt32?, 
         /**
          * Why there is nothing, or why what is there may be wrong
-         */problem: String?, items: [FileItem]) {
+         */problem: String?, items: [FileItem], 
+        /**
+         * How many there are in all (`data.total`), when the file holds only the first of them
+         */total: UInt32?) {
         self.updated = updated
         self.oldAfterMin = oldAfterMin
         self.problem = problem
         self.items = items
+        self.total = total
     }
 
     
@@ -2497,7 +2515,8 @@ public struct FfiConverterTypeFileBlock: FfiConverterRustBuffer {
                 updated: FfiConverterOptionString.read(from: &buf), 
                 oldAfterMin: FfiConverterOptionUInt32.read(from: &buf), 
                 problem: FfiConverterOptionString.read(from: &buf), 
-                items: FfiConverterSequenceTypeFileItem.read(from: &buf)
+                items: FfiConverterSequenceTypeFileItem.read(from: &buf), 
+                total: FfiConverterOptionUInt32.read(from: &buf)
         )
     }
 
@@ -2506,6 +2525,7 @@ public struct FfiConverterTypeFileBlock: FfiConverterRustBuffer {
         FfiConverterOptionUInt32.write(value.oldAfterMin, into: &buf)
         FfiConverterOptionString.write(value.problem, into: &buf)
         FfiConverterSequenceTypeFileItem.write(value.items, into: &buf)
+        FfiConverterOptionUInt32.write(value.total, into: &buf)
     }
 }
 
@@ -3174,6 +3194,127 @@ public func FfiConverterTypePlaces_lift(_ buf: RustBuffer) throws -> Places {
 #endif
 @Sendable public func FfiConverterTypePlaces_lower(_ value: Places) -> RustBuffer {
     return FfiConverterTypePlaces.lower(value)
+}
+
+
+/**
+ * One question with choices, whole
+ */
+public struct Question: Equatable, Hashable {
+    public var text: String
+    /**
+     * More than one choice may be taken
+     */
+    public var several: Bool
+    public var options: [QuestionOption]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, 
+        /**
+         * More than one choice may be taken
+         */several: Bool, options: [QuestionOption]) {
+        self.text = text
+        self.several = several
+        self.options = options
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Question: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeQuestion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Question {
+        return
+            try Question(
+                text: FfiConverterString.read(from: &buf), 
+                several: FfiConverterBool.read(from: &buf), 
+                options: FfiConverterSequenceTypeQuestionOption.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Question, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.several, into: &buf)
+        FfiConverterSequenceTypeQuestionOption.write(value.options, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeQuestion_lift(_ buf: RustBuffer) throws -> Question {
+    return try FfiConverterTypeQuestion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeQuestion_lower(_ value: Question) -> RustBuffer {
+    return FfiConverterTypeQuestion.lower(value)
+}
+
+
+public struct QuestionOption: Equatable, Hashable {
+    public var label: String
+    public var detail: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(label: String, detail: String) {
+        self.label = label
+        self.detail = detail
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension QuestionOption: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeQuestionOption: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> QuestionOption {
+        return
+            try QuestionOption(
+                label: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: QuestionOption, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeQuestionOption_lift(_ buf: RustBuffer) throws -> QuestionOption {
+    return try FfiConverterTypeQuestionOption.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeQuestionOption_lower(_ value: QuestionOption) -> RustBuffer {
+    return FfiConverterTypeQuestionOption.lower(value)
 }
 
 
@@ -4677,6 +4818,56 @@ fileprivate struct FfiConverterSequenceTypePlace: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePlace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeQuestion: FfiConverterRustBuffer {
+    typealias SwiftType = [Question]
+
+    public static func write(_ value: [Question], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeQuestion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Question] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Question]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeQuestion.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeQuestionOption: FfiConverterRustBuffer {
+    typealias SwiftType = [QuestionOption]
+
+    public static func write(_ value: [QuestionOption], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeQuestionOption.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [QuestionOption] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [QuestionOption]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeQuestionOption.read(from: &buf))
         }
         return seq
     }
