@@ -21,7 +21,17 @@ struct ChatPane: View {
 
     var body: some View {
         ScrollViewReader { reader in
-            chat.onChange(of: session.writing) {
+            chat
+            // The iPad turns, a panel or a question opens: who was at the end stays there
+            .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
+                guard !away, let last = session.writing.isEmpty ? session.chat.last?.id : Self.writingID else { return }
+                reader.scrollTo(last, anchor: .bottom)
+            }
+            .onAppear {
+                // Back in a chat that was left further up
+                if let left = place.wrappedValue, let last = session.chat.last?.id { away = left != last && left != Self.writingID }
+            }
+            .onChange(of: session.writing) {
                 // The place is still the same block, which has grown out of sight
                 guard !away, !session.writing.isEmpty, place.wrappedValue == nil || place.wrappedValue == Self.writingID else { return }
                 withAnimation(.smooth(duration: 0.25)) { reader.scrollTo(Self.writingID, anchor: .bottom) }

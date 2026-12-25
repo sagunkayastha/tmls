@@ -233,6 +233,7 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         inSight(command, "the command upright")
         XCTAssertTrue(onScreen(any("mainButton")) && onScreen(any("overviewButton")), "the two buttons upright")
+        XCTAssertLessThanOrEqual(text("All 12 tests").frame.maxY, command.frame.minY, "the end of the chat lies behind the question")
         try shot("chat-upright")
         slide(from: 0.8, to: 0.2)
         appears(any("closeFiles"), "the files upright")
