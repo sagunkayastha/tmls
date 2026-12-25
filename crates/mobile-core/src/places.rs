@@ -151,8 +151,8 @@ mod tests {
 
     #[test]
     fn recent_folders_come_first_and_the_trusted_ones_are_marked() {
-        let out = "/home/me\0{\"yolo\": [\"claude\", \"--fast\"], \"bad\": [1], \"codex\": [\"codex\", \"-x\"]}\0/srv/shop\n/home/me\n/home/me/\n\0\
-                   \"project\":\"/home/me/a\"\n\"project\": \"/home/me/b c\"\nnoise\n\"project\":\"/home/me/a\"\n\0known\n/srv\n/home/me/a\n/home/me/old\n";
+        let out = "/people/me\0{\"yolo\": [\"claude\", \"--fast\"], \"bad\": [1], \"codex\": [\"codex\", \"-x\"]}\0/srv/shop\n/people/me\n/people/me/\n\0\
+                   \"project\":\"/people/me/a\"\n\"project\": \"/people/me/b c\"\nnoise\n\"project\":\"/people/me/a\"\n\0known\n/srv\n/people/me/a\n/people/me/old\n";
         let found = places(out);
         let folders: Vec<_> = found.folders.iter().map(|f| (f.path.as_str(), f.trusted)).collect();
         assert_eq!(folders, [("~", Some(false)), ("~/a", Some(true)), ("~/b c", Some(false)), ("/srv/shop", Some(true)),
