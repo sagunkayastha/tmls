@@ -181,9 +181,11 @@ def block(pane):
     end = starts[-1] + 1
     while end < len(lines) and (not lines[end] or lines[end][0] == " "):
         end += 1
-    # The user wrote since then: it is an old one
-    if any(re.match("[\u276f>] *[^ ]", line) for line in lines[end:]):
-        return ""
+    for line in lines[end:]:
+        if line.startswith("\u2500\u2500"):
+            break  # the message box
+        if re.match(r"[\u276f>]\s*\S", line):
+            return ""  # the user wrote since then: it is an old one
     return "\n".join(lines[starts[-1]:end]).rstrip()
 
 

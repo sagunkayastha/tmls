@@ -647,11 +647,19 @@ async fn watch_host(
     let (mut chats, mut writers) = (Vec::new(), Vec::new());
     let mut heard = Instant::now();
     let mut watching = false;
+    // What the app was told last. The dot of a running tool blinks, which changes the last block
+    let mut told: HashMap<String, String> = HashMap::new();
+    let mut tell = |name: &str, text: String| {
+        if told.get(name).map_or("", String::as_str) != text {
+            told.insert(name.to_string(), text.clone());
+            listener.writing(name.to_string(), text);
+        }
+    };
     let result = loop {
         let now = (shared.followed(), shared.writers());
         if now != (chats.clone(), writers.clone()) {
             for (name, _) in writers.iter().filter(|writer| !now.1.contains(writer)) {
-                listener.writing(name.clone(), String::new());
+                tell(name, String::new());
             }
             (chats, writers) = now;
             let screens: Vec<&String> = writers.iter().map(|(_, pane)| pane).collect();
@@ -674,7 +682,7 @@ async fn watch_host(
                             text = format!("{clock}\n{rest}");
                         } else if let (Some(pane), Some(block)) = (said["screen"].as_str(), said["text"].as_str()) {
                             for (name, _) in writers.iter().filter(|(_, p)| p == pane) {
-                                listener.writing(name.clone(), crate::writing::reply(block));
+                                tell(name, crate::writing::reply(block));
                             }
                             continue;
                         } else {
@@ -712,8 +720,8 @@ async fn watch_host(
             },
         }
     };
-    for (name, _) in writers {
-        listener.writing(name, String::new());
+    for (name, _) in &writers {
+        tell(name, String::new());
     }
     // Its end: it stops when its input does
     let _ = timeout(CHECK_LIMIT, async {

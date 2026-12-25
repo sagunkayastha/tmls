@@ -232,13 +232,13 @@ final class SessionModel: Identifiable {
     func writes(_ text: String) {
         written = text
         if inChat(text) {
-            writing = []
+            if !writing.isEmpty { writing = [] }
         } else {
             Task {
                 // A complete reply leaves the screen a moment before the chat has it
                 if text.isEmpty { try? await Task.sleep(for: .seconds(2)) }
                 let blocks = await preparer.blocks(of: text)
-                guard written == text, !inChat(text) else { return }
+                guard written == text, !inChat(text), blocks != writing else { return }
                 (writing, writingText) = (blocks, text)
             }
         }
@@ -286,7 +286,7 @@ final class SessionModel: Identifiable {
             (chat, shown) = (blocks, reading)
             // In the same moment, so that the reply neither goes nor shows twice
             lastReplies = items.filter { $0.kind == .reply }.suffix(5).map(\.text)
-            if inChat(writingText) { writing = [] }
+            if !writing.isEmpty, inChat(writingText) { writing = [] }
             // One message in the chat stands for one that was sent. The first time the chat is
             // read it holds old ones too, which say nothing about one that is still going out
             let first = !chatLoaded
