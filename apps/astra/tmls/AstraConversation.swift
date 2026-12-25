@@ -43,33 +43,45 @@ private struct Transcript: View {
     @State private var review: ReviewSnapshot?
     @State private var atEnd = true
 
-    private var place: Binding<String?> {
-        Binding(get: { window.places[session.id] }, set: { window.places[session.id] = $0 })
+    @ViewBuilder private var entries: some View {
+        ForEach(session.chat) { block in
+            TranscriptEntry(block: block)
+                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .id(block.id)
+        }
     }
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 26) {
-                    ForEach(session.chat) { block in
-                        TranscriptEntry(block: block)
-                            .frame(maxWidth: 680, alignment: .leading)
-                            .frame(maxWidth: .infinity)
+                Group {
+                    if session.chat.count <= 20 {
+                        VStack(alignment: .leading, spacing: 26) { entries }
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 26) { entries }
                     }
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, 22)
             }
             .contentMargins(.vertical, 20, for: .scrollContent)
-            .defaultScrollAnchor(.bottom)
-            .scrollPosition(id: place, anchor: .bottom)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { ids in
+                if let first = ids.first { window.places[session.id] = atEnd ? nil : first }
+            }
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.visibleRect.maxY >= geometry.contentSize.height - 36
             } action: { _, bottom in atEnd = bottom }
-            .onChange(of: session.chat.last?.id) { old, new in
-                // A tall last reply can be visible while the reader is halfway through it.
-                if atEnd && (old != nil || place.wrappedValue == nil) { place.wrappedValue = new }
+            .onChange(of: session.chat.last?.id, initial: true) { old, new in
+                guard let new else { return }
+                if old == nil, let saved = window.places[session.id] {
+                    reader.scrollTo(saved, anchor: .top)
+                } else if atEnd && session.chat.count > 1 {
+                    reader.scrollTo(new, anchor: .bottom)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -104,7 +116,7 @@ private struct Transcript: View {
             }
         }
         .accessibilityIdentifier("chat")
-        .safeAreaBar(edge: .bottom) {
+        .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 decision
                 if !session.outgoing.isEmpty {

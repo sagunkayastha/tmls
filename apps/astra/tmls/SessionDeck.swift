@@ -61,12 +61,12 @@ struct SessionDeck: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("\(session.row.name) · \(session.hostLabel)", systemImage: session.railIcon)
                     .font(.headline).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("focusDestination")
+                    .accessibilityIdentifier("focusDestination \(session.row.name)")
                 Text(session.requestTitle)
                     .font(.system(focus ? .largeTitle : .title2, design: .rounded, weight: .bold))
                 if let detail = session.requestDetail {
                     Text(detail).font(.body.monospaced()).foregroundStyle(.secondary)
-                        .lineLimit(focus ? 5 : 2, reservesSpace: true)
+                        .lineLimit(focus ? 5 : 2)
                 }
             }
             .id(session.id)

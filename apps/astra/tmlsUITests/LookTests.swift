@@ -132,6 +132,7 @@ final class LookTests: XCTestCase {
         appears(any("showQuestion"), "review request")
         XCTAssertFalse(app.buttons["Approve"].exists)
         Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(text("I will move the payment columns").isHittable, "the reply is off screen")
         try shot("transcript")
         any("showQuestion").tap()
         let command = any("dialogText")
@@ -171,20 +172,18 @@ final class LookTests: XCTestCase {
                 try shot(layout)
                 if layout == "Focus" {
                     appears(any("skipQuestion"), "next without sending")
-                    let destination = any("focusDestination")
-                    appears(destination, "question destination")
-                    let before = destination.label
+                    let names = ["api-refactor", "greeting", "web-page"]
+                    let before = try XCTUnwrap(names.first { any("focusDestination \($0)").exists })
                     any("skipQuestion").tap()
-                    let changed = NSPredicate(format: "label != %@", before)
-                    let switched = XCTNSPredicateExpectation(predicate: changed, object: destination)
-                    XCTAssertEqual(XCTWaiter.wait(for: [switched], timeout: 4), .completed)
+                    waitUntilGone(any("focusDestination \(before)"))
+                    let selectedName = try XCTUnwrap(names.first { any("focusDestination \($0)").exists })
+                    XCTAssertNotEqual(before, selectedName)
                     XCTAssertFalse(app.buttons["Approve"].exists)
-                    let selectedName = destination.label
                     any("reviewQuestion").tap()
                     appears(any("astraHome"), "focused detail")
                     any("astraHome").tap()
                     appears(any("reviewQuestion"), "back to focus")
-                    XCTAssertEqual(any("focusDestination").label, selectedName, "Focus lost the selected question")
+                    appears(any("focusDestination \(selectedName)"), "Focus kept the selected question")
                 }
             }
         }
@@ -203,7 +202,7 @@ final class LookTests: XCTestCase {
         appears(scope, "sidebar filters")
         scope.buttons["Drafts"].tap()
         appears(any("session api-refactor"), "session with draft")
-        XCTAssertFalse(any("session demo").exists)
+        waitUntilGone(any("session demo"))
         scope.buttons["All"].tap()
         app.buttons["Send"].tap()
         appears(text("Goes out after the answer"), "the queued message")

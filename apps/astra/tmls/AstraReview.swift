@@ -10,8 +10,7 @@ struct AstraReview: View {
     @Environment(\.dismiss) private var dismiss
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.horizontalSizeClass) private var widthClass
-    private var verticalAnswers: Bool { typeSize.isAccessibilitySize || widthClass == .compact }
+    private var verticalAnswers: Bool { typeSize.isAccessibilitySize }
 
     private func answer(_ number: UInt32?) {
         snapshot.answer(number, in: session, exposure: exposure)

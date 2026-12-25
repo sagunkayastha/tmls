@@ -7,7 +7,7 @@ private enum AstraLayout: String, CaseIterable {
 
     var symbol: String {
         switch self {
-        case .split: "sidebar.left"
+        case .split: "rectangle.3.group"
         case .board: "square.grid.2x2"
         case .focus: "scope"
         }
