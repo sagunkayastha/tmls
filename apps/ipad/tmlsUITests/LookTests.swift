@@ -622,6 +622,62 @@ final class LookTests: XCTestCase {
     }
 
     /// Three columns with a long one, and six: no text over another, none outside, the width used
+    /// How much work the moves are, with a long chat: MotionMeter writes it, `motion.py` reads it
+    func testMotion() throws {
+        app.launchEnvironment["TMLS_MEASURE"] = folder.path()
+        try connect("motion")
+        openSession("library")
+        appears(text("All 100 shelves are sorted"), "the end of the long chat")
+        appears(app.buttons["Approve"], "the question")
+        if onScreen(any("look")) { any("listButton").tap() }
+        hideKeyboard()
+        Thread.sleep(forTimeInterval: 2)
+        try shot("chat")
+        for (way, name) in [(UIDeviceOrientation.landscapeLeft, "flat"), (.portrait, "upright")] {
+            XCUIDevice.shared.orientation = way
+            Thread.sleep(forTimeInterval: 3)
+            try phase("move \(name)", within: 120)
+            try phase("finger \(name)")
+            for _ in 0..<3 {
+                slide(from: 0.3, to: 0.75)
+                slide(from: 0.7, to: 0.25)
+            }
+            for _ in 0..<3 {
+                slide(from: 0.8, to: 0.35)
+                slide(from: 0.3, to: 0.85)
+            }
+            XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
+            try shot("after-\(name)")
+            try phase("keyboard \(name)")
+            for _ in 0..<2 {
+                any("message").tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                hideKeyboard()
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+            try phase("card \(name)")
+            for _ in 0..<2 {
+                app.buttons["Approve"].tap()
+                XCTAssertTrue(app.buttons["Approve"].waitForNonExistence(timeout: 20), "the answer")
+                Thread.sleep(forTimeInterval: 2)
+                any("message").tap()
+                any("message").typeText("Ask me")
+                app.buttons["Send"].tap()
+                hideKeyboard()
+                appears(app.buttons["Approve"], "the question again", within: 40)
+                Thread.sleep(forTimeInterval: 2)
+            }
+        }
+        try phase("end")
+    }
+
+    /// Tells the app's meter what happens now, and waits until it has done its part
+    private func phase(_ name: String, within seconds: Int = 20) throws {
+        try name.write(to: folder.appending(path: "measure-phase"), atomically: true, encoding: .utf8)
+        for _ in 0..<(seconds * 5) where read("measure-done") != name { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(read("measure-done"), name, "the meter does not answer")
+    }
+
     func testTables() throws {
         try connect("tables")
         openSession("garden")

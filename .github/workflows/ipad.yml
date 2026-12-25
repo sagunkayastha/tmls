@@ -161,6 +161,7 @@ jobs:
       matrix:
         part: ${{ fromJSON(
           contains(github.event.head_commit.message, '[only Tables]') && '["Tables", "Start"]' ||
+          contains(github.event.head_commit.message, '[only Motion]') && '["Motion"]' ||
           contains(github.event.head_commit.message, '[only Start]') && '["Start"]' ||
           contains(github.event.head_commit.message, '[only Question]') && '["Question"]' ||
           contains(github.event.head_commit.message, '[short and Question, Start]') && '["Smoke", "Settings", "Question", "Start"]' ||
