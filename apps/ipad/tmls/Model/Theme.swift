@@ -90,5 +90,23 @@ extension View {
 
 private struct Prominent: ViewModifier {
     @Environment(\.theme) private var theme
-    func body(content: Content) -> some View { content.buttonStyle(.borderedProminent).tint(theme.accent.fill.colour) }
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View {
+        content
+            .buttonStyle(.borderedProminent)
+            .tint(theme.accent.fill.colour)
+            // Else the text of the page, black on the accent in a light look
+            .foregroundStyle(enabled ? Color.white : Color.secondary)
+    }
+}
+
+/// The label of a button in a bar. The colour is in the label: a tint keeps the one it had when the
+/// iPad goes from light to dark.
+struct BarLabel: View {
+    let title: String
+    let symbol: String
+
+    init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
+
+    var body: some View { Label(title, systemImage: symbol).foregroundStyle(Color.primary) }
 }

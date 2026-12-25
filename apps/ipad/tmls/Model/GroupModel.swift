@@ -113,7 +113,7 @@ final class GroupModel: Identifiable {
             GroupLine(id: "\(session.id.host)/\(session.id.name)", title: session.row.name,
                       detail: [session.summary, session.hostLabel].compactMap(\.self).joined(separator: ", "),
                       // A running session has always just said something
-                      since: part == .running ? nil : session.row.quiet.map { Date.now.addingTimeInterval(-Double($0)) },
+                      since: part == .running ? nil : session.quietSince,
                       session: session.id, group: id)
         }
         for (at, item) in (files.map { part.block(in: $0).items } ?? []).enumerated() {
@@ -128,6 +128,6 @@ final class GroupModel: Identifiable {
                 session: item.session.flatMap { app.session(named: $0, near: settings.host)?.id }, group: id))
         }
         // The one that waits longest is first; without a time, last
-        return part == .waiting ? lines.sorted { ($0.since ?? .distantFuture) < ($1.since ?? .distantFuture) } : lines
+        return part == .waiting ? lines.sorted { ($0.since ?? .distantFuture, $0.id) < ($1.since ?? .distantFuture, $1.id) } : lines
     }
 }

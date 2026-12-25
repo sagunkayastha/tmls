@@ -28,7 +28,7 @@ struct TerminalPane: View {
                 AttachMenu(take: upload).foregroundStyle(Color.primary).tint(Color.primary)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Attach again", systemImage: "arrow.clockwise") { again() }.tint(Color.primary)
+                Button { again() } label: { BarLabel("Attach again", "arrow.clockwise") }.tint(Color.primary)
             }
         }
         .alert("Not uploaded", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {

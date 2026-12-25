@@ -38,14 +38,14 @@ private struct PanelBar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            if let share { ShareLink(item: share).tint(Color.primary).accessibilityIdentifier("shareFile") }
-            Button(window.filesFill ? "Beside the chat" : "Full screen",
-                   systemImage: window.filesFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-                withAnimation(.snappy(duration: 0.3)) { window.filesFill.toggle() }
+            if let share { ShareLink(item: share) { BarLabel("Share", "square.and.arrow.up") }.tint(Color.primary).accessibilityIdentifier("shareFile") }
+            Button { withAnimation(.snappy(duration: 0.3)) { window.filesFill.toggle() } } label: {
+                BarLabel(window.filesFill ? "Beside the chat" : "Full screen",
+                         window.filesFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
             }
             .tint(Color.primary)
             .accessibilityIdentifier("fillFiles")
-            Button("Close", systemImage: "xmark") { withAnimation(.snappy(duration: 0.3)) { window.closeFiles() } }
+            Button { withAnimation(.snappy(duration: 0.3)) { window.closeFiles() } } label: { BarLabel("Close", "xmark") }
                 .tint(Color.primary)
                 .accessibilityIdentifier("closeFiles")
         }

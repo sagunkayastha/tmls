@@ -41,6 +41,9 @@ final class SessionModel: Identifiable {
 
     nonisolated let id: SessionID
     private(set) var row: SessionRow
+    /// Since when it is quiet. Each list counts again: a few seconds more or less are the same time,
+    /// else two lines of the overview change places under the finger.
+    private(set) var quietSince: Date?
     private(set) var asking = Asking.nothing
     private(set) var answering = Answering.no
     private(set) var chat: [ChatBlock] = []
@@ -70,6 +73,7 @@ final class SessionModel: Identifiable {
     init(row: SessionRow, host: HostModel) {
         id = SessionID(host: host.id, name: row.name)
         self.row = row
+        quietSince = Self.start(of: row)
         self.host = host
         draft = UserDefaults.standard.dictionary(forKey: "drafts")?["\(host.id)/\(row.name)"] as? String ?? ""
         outgoing = Outbox.messages(of: id)
@@ -100,8 +104,13 @@ final class SessionModel: Identifiable {
 
     // MARK: from the list
 
+    private static func start(of row: SessionRow) -> Date? { row.quiet.map { Date.now.addingTimeInterval(-Double($0)) } }
+
     func update(_ row: SessionRow) {
         if row != self.row { self.row = row }
+        let since = Self.start(of: row)
+        let same = if let since, let known = quietSince { abs(since.timeIntervalSince(known)) < 60 } else { since == quietSince }
+        if !same { quietSince = since }
         if row.state == .waiting {
             look()
         } else {

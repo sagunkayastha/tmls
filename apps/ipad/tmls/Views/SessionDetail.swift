@@ -83,11 +83,11 @@ struct DetailBar: ToolbarContent {
         if session != nil {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Files", systemImage: "folder") {
+                Button {
                     withAnimation(.snappy(duration: 0.3)) {
                         if window.showsFiles { window.closeFiles() } else { window.showsFiles = true }
                     }
-                }
+                } label: { BarLabel("Files", "folder") }
                 .tint(Color.primary)
                 .accessibilityIdentifier("filesButton")
             }
@@ -106,7 +106,7 @@ struct LookMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Look", systemImage: "square.on.square").foregroundStyle(Color.primary)
+            BarLabel("Look", "square.on.square")
         }
         .tint(Color.primary)
         .accessibilityIdentifier("look")
@@ -120,7 +120,7 @@ struct HomeBar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("Sessions", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.3)) { window.showsList.toggle() } }
+            Button { withAnimation(.snappy(duration: 0.3)) { window.showsList.toggle() } } label: { BarLabel("Sessions", "sidebar.left") }
                 .tint(Color.primary)
                 .accessibilityIdentifier("listButton")
         }
@@ -139,7 +139,7 @@ struct HomeBar: ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { OverviewButton(app: app, window: window) }
         ToolbarSpacer(.fixed, placement: .topBarLeading)
         ToolbarItem(placement: .topBarLeading) {
-            Button("Settings", systemImage: "gearshape") { window.showSettings() }
+            Button { window.showSettings() } label: { BarLabel("Settings", "gearshape") }
                 .tint(Color.primary)
                 .accessibilityIdentifier("settingsButton")
         }

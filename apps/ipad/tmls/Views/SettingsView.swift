@@ -83,7 +83,7 @@ private struct LookSettings: View {
                 if preferences.colours.onlyDark { Text("Black is always dark.") }
             }
             Section {
-                Sample()
+                Sample(chat: size.larger(by: preferences.chatSize), code: size.larger(by: preferences.codeSize))
                 slider("Chat", $preferences.chatSize, "chatSize")
                 slider("Code and terminal", $preferences.codeSize, "codeSize")
                 Picker("Lines", selection: $preferences.roomy) {
@@ -179,7 +179,9 @@ private struct Tile: View {
 /// A piece of a chat, as large as the sliders say
 private struct Sample: View {
     @Environment(\.theme) private var theme
-    @Environment(\.chatType) private var chatType
+    /// By hand: the rows of a form get a new environment too late, some not before they are shown again
+    let chat: DynamicTypeSize
+    let code: DynamicTypeSize
 
     private static let blocks = MarkdownBlock.blocks(of: """
         All **12 tests** pass. The next step changes two files:
@@ -190,7 +192,9 @@ private struct Sample: View {
 
     var body: some View {
         MarkdownView(blocks: Self.blocks)
-            .dynamicTypeSize(chatType)
+            .environment(\.codeType, code)
+            .dynamicTypeSize(chat)
+            .id([chat, code])
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.page.colour, in: .rect(cornerRadius: 14))

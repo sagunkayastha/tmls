@@ -91,7 +91,7 @@ struct SessionList: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("New Session", systemImage: "plus") { window.showsNew = true }
+                Button { window.showsNew = true } label: { BarLabel("New Session", "plus") }
                     .tint(Color.primary)
                     .disabled(app.hosts.isEmpty)
                     .accessibilityIdentifier("newSession")
