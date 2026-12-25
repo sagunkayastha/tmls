@@ -1,9 +1,10 @@
-#if targetEnvironment(simulator)
 import SwiftUI
 
-/// Only in the simulator and only when ui-test.sh asks for it (TMLS_MEASURE, a folder): when each
-/// frame came and how long the main thread worked for it. The Macs that run the simulator are so
-/// busy that the clock says little; the main thread's own time does not count what others do.
+/// When each frame came and how long the main thread worked for it. Asleep unless the app was
+/// started with TMLS_MEASURE, which only a computer with developer rights on the iPad can do: a
+/// folder in the simulator, anything on an iPad, which writes `tmp/motion.tsv` every few seconds.
+/// The Macs that run the simulator are so busy that the clock says little there; the main thread's
+/// own time does not count what others do. It writes names of moves, never what is on the screen.
 ///
 /// `measure-phase` names what happens now. "move …" makes the app's own moves here, as its buttons
 /// make them; "end" writes the last lines. Out: `shots/motion.tsv` with `frame CLOCK CPU`,
@@ -13,21 +14,29 @@ import SwiftUI
 
     static func start(_ window: WindowModel) {
         guard one == nil, let folder = ProcessInfo.processInfo.environment["TMLS_MEASURE"] else { return }
+        #if targetEnvironment(simulator)
         let meter = MotionMeter(window, URL(filePath: folder))
+        #else
+        let meter = MotionMeter(window, nil)
+        #endif
         one = meter
         Task { await meter.follow() }
     }
 
     private let window: WindowModel
-    private let folder: URL
+    /// Where the test and the app talk; none on an iPad
+    private let folder: URL?
     private var lines: [String] = []
     private var last: [String: String] = [:]
     private var keyboard = "hidden"
 
-    private init(_ window: WindowModel, _ folder: URL) {
+    private init(_ window: WindowModel, _ folder: URL?) {
         (self.window, self.folder) = (window, folder)
         super.init()
-        CADisplayLink(target: self, selector: #selector(tick)).add(to: .main, forMode: .common)
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        // As fast as the screen can
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
         for (name, word) in [(UIResponder.keyboardWillShowNotification, "shown"), (UIResponder.keyboardWillHideNotification, "hidden")] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.keyboard = word }
@@ -50,10 +59,19 @@ import SwiftUI
     }
 
     private func write() {
-        try? (lines.joined(separator: "\n") + "\n").write(to: folder.appending(path: "shots/motion.tsv"), atomically: true, encoding: .utf8)
+        let place = folder?.appending(path: "shots/motion.tsv") ?? URL.temporaryDirectory.appending(path: "motion.tsv")
+        let lines = lines
+        // Not on the main thread, which is what is measured
+        Task.detached { try? (lines.joined(separator: "\n") + "\n").write(to: place, atomically: true, encoding: .utf8) }
     }
 
     private func follow() async {
+        guard let folder else {
+            while true {
+                try? await Task.sleep(for: .seconds(5))
+                write()
+            }
+        }
         var phase = ""
         while phase != "end" {
             try? await Task.sleep(for: .milliseconds(200))
@@ -98,4 +116,3 @@ import SwiftUI
         }
     }
 }
-#endif

@@ -190,9 +190,7 @@ struct RootView: View {
                 if phase != .inactive { window.sceneChanged(active: phase == .active) }
             }
             .onDisappear { window.close() }
-            #if targetEnvironment(simulator)
             .onAppear { MotionMeter.start(window) }
-            #endif
     }
 
     private var change: AnyTransition { calm ? .opacity : .opacity.combined(with: .scale(scale: 0.96)) }
