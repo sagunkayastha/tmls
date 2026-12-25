@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export TMLS_FOLDER=${TMLS_FOLDER:-/tmp/astra-ui}
 d=$TMLS_FOLDER
-fake=$PWD/../../crates/mobile-core/tests/fake_claude.py
+fake=$PWD/core/tests/fake_claude.py
 mkdir -p "$d/shots"
 
 # host NAME PORT: an sshd whose tmux server and home folder are its own
@@ -45,15 +45,6 @@ printf '\n\033[38;2;255;140;0mtrue colour\033[0m \033[1mbold\033[0m \033[3mitali
 printf '╭──────────────────────────╮\n│ wide: 漢字かな 한글 ✓ ● ⏺│\n│ next line, same edge?    │\n╰──────────────────────────╯\n'
 PS1='$ ' exec sh
 C
-day=$d/day
-mkdir -p "$day"
-now=$(date +%Y-%m-%dT%H:%M:%S%z | sed -E 's/(..)$/:\1/')
-block() { echo "{\"schema\": 1, \"updated\": \"$2\", \"stale_after_min\": 75, \"error\": null, \"data\": $3}" > "$day/$1.json"; }
-block needs "$now" '{"items": [{"from": "web-shop", "text": "Choose a date format for the invoices", "due": "2027-01-04"},
-  {"from": "blog", "text": "Read the draft about maps"}, {"from": "photo-sort", "text": "Pick two photos for the cover"},
-  {"from": "garden", "text": "Order seeds"}, {"from": "garden", "text": "Put aside", "hold": true}]}'
-block machine "2026-01-02T03:04:05-07:00" '{"services_down": [], "timers": [{"name": "nightly copy", "ok": false, "detail": "The disk was full at 03:10"}, {"name": "clean-up", "ok": true}]}'
-block night "$now" '{"jobs": [{"name": "weather-map", "verdict": "done", "result": ["The map is ready, 4 pictures"]}]}'
 claude desk api-refactor ask
 claude desk search-index work
 on desk demo sh "$d/demo.sh"

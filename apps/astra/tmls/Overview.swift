@@ -8,19 +8,13 @@ struct Overview {
         let label: String
         let problem: (title: String, detail: String)?
         let online: Bool
-        let hasDay: Bool
-        let day: Home?
-        let dayProblem: String?
         let model: HostModel
 
         @MainActor init(_ host: HostModel) {
             id = host.id
-            label = host.label
+            label = host.nameInLists ?? ""
             problem = host.problem
             online = host.state == .online
-            hasDay = host.address.dayFolder != nil
-            day = host.day
-            dayProblem = host.dayProblem
             model = host
         }
     }
@@ -29,6 +23,7 @@ struct Overview {
         let id: SessionID
         let row: SessionRow
         let hostLabel: String
+        var destination: String { hostLabel.isEmpty ? row.name : "\(row.name) · \(hostLabel)" }
         let railIcon: String
         let railCaption: String
         let requestTitle: String
@@ -40,7 +35,7 @@ struct Overview {
         @MainActor init(_ session: SessionModel) {
             id = session.id
             row = session.row
-            hostLabel = session.hostLabel
+            hostLabel = session.hostLabel ?? ""
             railIcon = session.railIcon
             railCaption = session.railCaption
             requestTitle = session.requestTitle
@@ -61,8 +56,18 @@ struct Overview {
     let hosts: [Host]
     let entries: [Entry]
     let waiting: [Entry]
+    let mains: Set<SessionID>
+
+    func visible(_ entry: Entry, in tab: WindowModel.Tab) -> Bool {
+        switch tab {
+        case .main: mains.contains(entry.id)
+        case .all: true
+        case .waiting: entry.row.state == .waiting
+        }
+    }
 
     @MainActor init(_ app: AppModel) {
+        mains = Set(app.groups.compactMap { app.main(of: $0) })
         hosts = app.hosts.map { Host($0) }
         entries = app.sessions.map { Entry($0) }
         waiting = entries.filter { $0.row.state == .waiting }

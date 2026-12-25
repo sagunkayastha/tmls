@@ -14,12 +14,25 @@ struct SessionDeck: View {
 
     var body: some View {
         let overview = frozen ?? Overview(app)
-        let lead = (focus ? overview.waiting.first { $0.id == selected } : nil) ?? overview.waiting.first
+        let tiles = overview.tiles.filter { overview.visible($0, in: window.tab) }
+        let lead = focus ? (overview.waiting.first { $0.id == selected } ?? overview.waiting.first)
+                         : overview.waiting.first { overview.visible($0, in: window.tab) }
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                if !focus {
+                    SessionTabs(count: overview.waiting.count)
+                        .frame(maxWidth: 460).frame(maxWidth: .infinity)
+                }
                 if let lead {
                     request(lead, next: overview.next(after: lead.id))
-                } else {
+                } else if !focus && window.tab == .main && tiles.isEmpty {
+                    ContentUnavailableView {
+                        Label("No main sessions connected", systemImage: "person.2")
+                    } actions: {
+                        Button("Show all sessions") { window.tab = .all }
+                        Button("Settings") { window.showsHosts = true }
+                    }
+                } else if focus || tiles.isEmpty {
                     Label(overview.hosts.allSatisfy { $0.online }
                           ? "Nothing waiting" : "Waiting for a connection",
                           systemImage: "tray")
@@ -29,10 +42,9 @@ struct SessionDeck: View {
                     HostProblemRow(host: host)
                 }
                 if !focus {
-                    Text("All sessions").font(.headline).foregroundStyle(.secondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 300 : 238),
                                                  spacing: 16)], spacing: 16) {
-                        ForEach(overview.tiles) { session in tile(session) }
+                        ForEach(tiles) { session in tile(session) }
                     }
                 }
             }
@@ -59,7 +71,7 @@ struct SessionDeck: View {
     private func request(_ session: Overview.Entry, next: Overview.Entry?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
-                Label("\(session.row.name) · \(session.hostLabel)", systemImage: session.railIcon)
+                Label(session.destination, systemImage: session.railIcon)
                     .font(.headline).foregroundStyle(.secondary)
                     .accessibilityIdentifier("focusDestination \(session.row.name)")
                 Text(session.requestTitle)
@@ -94,7 +106,7 @@ struct SessionDeck: View {
     private func tile(_ session: Overview.Entry) -> some View {
         Button {
             if session.row.state == .waiting { review(session) }
-            else if session.resolve(in: app) != nil { window.open = session.id }
+            else if session.resolve(in: app) != nil { window.showChat(session.id) }
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -102,7 +114,7 @@ struct SessionDeck: View {
                     Text(session.row.state.words).font(.subheadline.weight(.medium))
                 }
                 Text(session.row.name).font(.title3.bold()).lineLimit(1)
-                Text(session.hostLabel).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                if !session.hostLabel.isEmpty { Text(session.hostLabel).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                 Text(session.summary).lineLimit(2, reservesSpace: true)
             }
             .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)

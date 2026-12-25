@@ -12,7 +12,6 @@ struct TmlsApp: App {
             RootView(app: model, start: session)
         }
         .commands {
-            SidebarCommands()
             SessionCommands(app: model)
         }
         .onChange(of: phase) { old, new in
@@ -34,7 +33,12 @@ struct SessionCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Session") {
-            Button("Today") { window?.showToday() }
+            Button("Main chat") { window?.showMain() }.keyboardShortcut("1")
+            Button("Overview") { window?.showPage(.overview) }.keyboardShortcut("2")
+            Button("Agents") { window?.toggleList() }.keyboardShortcut("[")
+            Button("Chat files") { window?.toggleFiles() }.keyboardShortcut("]")
+                .disabled(app.session(window?.open) == nil)
+            Button("Show overview") { window?.showPage(.overview) }
                 .keyboardShortcut("0")
                 .disabled(window == nil)
             Button("Next Question") { window?.nextQuestion() }
@@ -63,8 +67,7 @@ struct RootView: View {
     init(app: AppModel, start: SessionID?) {
         self.app = app
         let window = WindowModel(app: app)
-        window.columns = .all
-        window.open = start
+        window.open = start ?? app.main
         _window = State(initialValue: window)
     }
 
@@ -74,12 +77,12 @@ struct RootView: View {
             .environment(app)
             .environment(window)
             .focusedSceneValue(\.window, window)
-            .sheet(isPresented: $window.showsHosts) { HostsView().environment(app) }
+            .sheet(isPresented: $window.showsHosts) { HostsView().environment(app).environment(window) }
             .alert("New host", isPresented: $asksTrust, presenting: toTrust) { host in
                 Button("Trust this host") { if let key = host.newKey { host.trust(key.key) } }
                 Button("Not now", role: .cancel) { host.distrust() }
             } message: { host in
-                Text("The key of \(host.label) was never seen on this iPad. Compare the fingerprint with the one on the host:\n\n\(host.newKey?.fingerprint ?? "")")
+                Text("The key of \(host.shortName) was never seen on this iPad. Compare the fingerprint with the one on the host:\n\n\(host.newKey?.fingerprint ?? "")")
             }
             .task(id: nextToTrust) {
                 guard nextToTrust != nil else { return }

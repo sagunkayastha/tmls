@@ -1,4 +1,5 @@
 import SwiftUI
+import GameController
 
 struct AstraConversation: View {
     let session: SessionModel
@@ -11,6 +12,11 @@ struct AstraConversation: View {
             if terminal { TerminalPane(session: session) }
             else { Transcript(session: session) }
         }
+        .environment(\.openURL, OpenURLAction { url in
+            guard let path = FileLink.path(of: url) else { return .systemAction }
+            window.openFile(path, of: session.id)
+            return .handled
+        })
         .navigationTitle(session.row.name)
         .navigationSubtitle(session.subtitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -50,6 +56,12 @@ private struct Transcript: View {
                 .frame(maxWidth: .infinity)
                 .id(block.id)
         }
+        if !session.writing.isEmpty {
+            MarkdownView(blocks: session.writing)
+                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .id("liveReply")
+        }
     }
 
     var body: some View {
@@ -75,6 +87,9 @@ private struct Transcript: View {
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.visibleRect.maxY >= geometry.contentSize.height - 36
             } action: { _, bottom in atEnd = bottom }
+            .onChange(of: session.writing) {
+                if atEnd && !session.writing.isEmpty { reader.scrollTo("liveReply", anchor: .bottom) }
+            }
             .onChange(of: session.chat.last?.id, initial: true) { old, new in
                 guard let new else { return }
                 if old == nil, let saved = window.places[session.id] {
@@ -103,13 +118,13 @@ private struct Transcript: View {
             .overlay(alignment: .bottomTrailing) {
                 if !atEnd, let last = session.chat.last {
                     Button("Latest", systemImage: "arrow.down") {
-                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) { reader.scrollTo(last.id, anchor: .bottom) }
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) { reader.scrollTo(session.writing.isEmpty ? last.id : "liveReply", anchor: .bottom) }
                     }
                     .buttonStyle(.glass).padding(14)
                 }
             }
             .overlay {
-                if session.chat.isEmpty {
+                if session.chat.isEmpty && session.writing.isEmpty {
                     if session.chatLoaded { Text("Start the conversation below").foregroundStyle(.secondary) }
                     else { ProgressView() }
                 }
@@ -139,6 +154,10 @@ private struct Transcript: View {
             } else {
                 sheet.navigationTransition(.zoom(sourceID: "request", in: reviewMotion))
             }
+        }
+        .task {
+            if session.id == window.app.main && GCKeyboard.coalesced != nil { typing = true }
+            await session.readAlong()
         }
         .task(id: session.row.chat) { await session.followChat() }
     }
@@ -187,10 +206,10 @@ private struct Transcript: View {
         @Bindable var session = session
         return VStack(alignment: .leading, spacing: 6) {
             if session.hostState == .online {
-                Text("To \(session.row.name) · \(session.hostLabel)").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("To \(session.destination)").font(.caption.bold()).foregroundStyle(.secondary)
             } else {
                 Label(session.draft.isEmpty ? "Offline · Write a draft for \(session.row.name)" :
-                      "Offline · Draft saved for \(session.row.name) on \(session.hostLabel)", systemImage: "wifi.slash")
+                      "Offline · Draft saved for \(session.destination)", systemImage: "wifi.slash")
                     .font(.caption.bold()).foregroundStyle(.secondary)
             }
             HStack(alignment: .bottom) {
@@ -311,14 +330,20 @@ private struct TranscriptEntry: View {
                 Label(item.text, systemImage: item.failed ? "exclamationmark.triangle" : "info.circle")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
-                MarkdownView(text: item.text)
+                MarkdownView(blocks: MarkdownBlock.blocks(of: item.text))
             }
+        case .reply(_, let blocks):
+            MarkdownView(blocks: blocks)
         case .tools(let items):
             let failures = items.filter(\.failed).count
             DisclosureGroup(failures == 0 ? "\(items.count) work steps" : "\(items.count) steps · \(failures) failed") {
                 ForEach(items, id: \.id) { item in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.subject.isEmpty ? item.text : item.subject).font(.headline)
+                        if item.changesFile, !item.failed, let url = FileLink.url(item.subject), !item.subject.isEmpty {
+                            Link(item.subject, destination: url).font(.headline)
+                        } else {
+                            Text(item.subject.isEmpty ? item.text : item.subject).font(.headline)
+                        }
                         Text(item.detail).font(.callout.monospaced())
                         if let output = item.output {
                             Text(output).font(.footnote.monospaced())

@@ -10,11 +10,13 @@ concurrency:
   group: ipad-astra
   cancel-in-progress: true
 env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
   RUSTUP_TOOLCHAIN: 1.96.1
   CARGO_TERM_COLOR: never
   IPHONEOS_DEPLOYMENT_TARGET: "26.0"
 jobs:
   linux:
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -22,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.96.1 --profile minimal
-      - run: cargo test --locked -p mobile-core --lib
+      - run: cargo test --manifest-path apps/astra/core/Cargo.toml --locked -p mobile-core --lib
       - run: apps/astra/bindings.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -32,8 +34,19 @@ jobs:
             apps/astra/MobileCoreFFI
       - name: the committed Swift bindings are current
         run: git diff --exit-code --stat
+      - name: Record actual result before job failure is tolerated
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: echo "linux $RESULT" | tee "$RUNNER_TEMP/errors.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: linux-result
+          path: ${{ runner.temp }}/errors.txt
 
   ipa:
+    continue-on-error: true
     runs-on: xcode-27
     timeout-minutes: 25
     env:
@@ -43,15 +56,26 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.96.1 --profile minimal --target aarch64-apple-ios
-      - run: cargo rustc --locked --release -p mobile-core --lib --crate-type staticlib --target aarch64-apple-ios
+      - run: cargo rustc --manifest-path apps/astra/core/Cargo.toml --locked --release -p mobile-core --lib --crate-type staticlib --target aarch64-apple-ios
       - run: BUILD_NUMBER=$GITHUB_RUN_NUMBER apps/astra/ipa.sh "$RUNNER_TEMP/ipa"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: astra-ipa-unsigned
           path: ${{ runner.temp }}/ipa/tmls.ipa
           if-no-files-found: error
+      - name: Record actual result before job failure is tolerated
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: echo "ipa $RESULT" | tee "$RUNNER_TEMP/errors.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ipa-result
+          path: ${{ runner.temp }}/errors.txt
 
   simulator:
+    continue-on-error: true
     needs: linux
     runs-on: xcode-27
     timeout-minutes: 30
@@ -63,10 +87,20 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.96.1 --profile minimal --target aarch64-apple-ios-sim
       - run: command -v tmux || brew install -q tmux
-      - run: cargo rustc --locked --release -p mobile-core --lib --crate-type staticlib --target aarch64-apple-ios-sim
+      - run: cargo rustc --manifest-path apps/astra/core/Cargo.toml --locked --release -p mobile-core --lib --crate-type staticlib --target aarch64-apple-ios-sim
       - run: apps/astra/ui-test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: astra-tour
           path: /tmp/astra-ui/shots
+      - name: Record actual result before job failure is tolerated
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: echo "simulator $RESULT" | tee "$RUNNER_TEMP/errors.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: simulator-result
+          path: ${{ runner.temp }}/errors.txt

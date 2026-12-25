@@ -50,13 +50,12 @@ final class LookTests: XCTestCase {
     }
 
     /// `more` goes into the port field, which holds 22: the result is the same wherever the cursor is
-    private func addHost(_ name: String, port more: String, day: String? = nil) {
+    private func addHost(_ name: String, port more: String) {
         any("addHost").tap()
         fill("Name", name)
         fill("Host", "127.0.0.1")
         fill("Port", more)
         fill("User", environment["TMLS_USER"]!)
-        if let day { fill("Day folder", day) }
         app.buttons["Save"].tap()
         appears(any("addHost"), "the list of hosts")
     }
@@ -71,7 +70,7 @@ final class LookTests: XCTestCase {
         let key = app.staticTexts["publicKey"]
         appears(key, "the key")
         try (key.label + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
-        addHost("desk", port: "22", day: folder.path + "/day")
+        addHost("desk", port: "22")
         addHost("laptop", port: "222")
 
         app.buttons["Done"].tap()
@@ -88,18 +87,18 @@ final class LookTests: XCTestCase {
 
         waitUntilGone(trust)
         finishedTrust = true
-        appears(any("today"), "Inbox sidebar")
-        appears(any("session api-refactor"), "first session on desk", within: 45)
-        appears(any("session greeting"), "first session on laptop", within: 45)
-        appears(text("Choose a date format for the invoices"), "the day from the host's files")
-        XCTAssertTrue(text("nightly copy").exists && text("weather-map").exists, "failed and results")
-        XCTAssertFalse(text("Put aside").exists || text("Order seeds").exists, "more than three")
-        XCTAssertTrue(text("Old, from").exists, "an old file does not say so")
+        appears(any("half 1"), "group overview")
+        appears(any("line api-refactor"), "first session on desk", within: 45)
+        appears(any("line greeting"), "first session on laptop", within: 45)
         try "start".write(to: folder.appending(path: "tour"), atomically: true, encoding: .utf8)
-        appears(any("astraLayout"), "layout picker")
+        appears(any("agents"), "agents button")
         Thread.sleep(forTimeInterval: 1)
         try shot("today")
         // No answer sent. Wait through a refresh to catch a disappearing transcript.
+        any("agents").tap()
+        let all = app.segmentedControls.buttons["All"].firstMatch
+        appears(all, "All tab")
+        all.tap()
         openSession("api-refactor")
         appears(text("I will move the payment columns"), "the chat")
         appears(any("showQuestion"), "review request")
@@ -116,11 +115,11 @@ final class LookTests: XCTestCase {
         try shot("question")
         try "stop".write(to: folder.appending(path: "tour-end"), atomically: true, encoding: .utf8)
         XCTAssertTrue(app.frame.contains(command.frame), "command clipped by window")
-        XCTAssertTrue(app.buttons["Approve"].isHittable, "answers below screen")
+        XCTAssertTrue(app.buttons["Approve"].isEnabled && app.buttons["Approve"].isHittable, "answers below screen")
         app.buttons["Close"].tap()
         waitUntilGone(command)
         any("astraHome").tap()
-        appears(any("openWaiting"), "back to overview")
+        appears(any("half 1"), "back to overview")
     }
 
     private func waitUntilGone(_ element: XCUIElement) {

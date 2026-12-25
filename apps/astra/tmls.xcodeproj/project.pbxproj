@@ -5,7 +5,7 @@
 	objectVersion = 77;
 	objects = {
         AB0000000000000000000001 = { isa = PBXFileSystemSynchronizedRootGroup; path = "../ipad/tmls"; exceptions = (AB0000000000000000000002); sourceTree = "<group>"; };
-        AB0000000000000000000002 = { isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (TmlsApp.swift, Generated/mobile_core.swift, Views/SplitLook.swift, Views/ChatPane.swift, Views/TodayView.swift, Views/AskCard.swift, Views/SessionDetail.swift); target = AA0000000000000000000008; };
+        AB0000000000000000000002 = { isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (TmlsApp.swift, Generated/mobile_core.swift, Views/SplitLook.swift, Views/ChatPane.swift, Views/TodayView.swift, Views/AskCard.swift, Views/SessionDetail.swift, Model/AppModel.swift, Model/WindowModel.swift, Model/HostModel.swift, Model/SessionModel.swift, Views/HostsView.swift, Views/MarkdownView.swift); target = AA0000000000000000000008; };
 		AA0000000000000000000012 = { isa = PBXBuildFile; productRef = AA0000000000000000000011; };
 		AA0000000000000000000006 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = tmls.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000007 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = tmlsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };

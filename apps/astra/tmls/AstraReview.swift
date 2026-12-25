@@ -21,7 +21,7 @@ struct AstraReview: View {
             GeometryReader { bounds in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Label("\(session.row.name) · \(session.hostLabel)", systemImage: "arrow.turn.up.right")
+                        Label(session.destination, systemImage: "arrow.turn.up.right")
                             .font(.headline).foregroundStyle(.secondary)
                         Text(dialog.question).font(.title.bold())
                         if let prompt = snapshot.prompt {

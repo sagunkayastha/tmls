@@ -5,11 +5,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swiftc --version
 flags=(-swift-version 5 -enable-bare-slash-regex)
-models=ipad/tmls/Model
+models=astra/tmls/Model
 views=ipad/tmls/Views
 bindings=astra/tmls/Generated/mobile_core.swift
 swiftc -parse "${flags[@]}" astra/tmls/*.swift "$bindings" "$models"/*.swift \
-  "$views"/{HostsView,MarkdownView,StatusMark,StillList,TerminalPane}.swift
+  astra/tmls/Views/*.swift ipad/tmls/Model/{KeyStore,TerminalModel}.swift "$views"/{StatusMark,StillList,TerminalPane}.swift
 swiftc -parse "${flags[@]}" astra/tmlsUITests/*.swift
 echo "Parsed app and simulator tests"
 
@@ -20,13 +20,21 @@ echo 'enum KeyStore {
  static func load() throws -> StoredKey? { fatalError() }
  static func save(_ key: StoredKey) throws { fatalError() }
 }'
-sed -n '/^private enum AstraLayout:/,/^}/p' astra/tmls/AstraWorkspace.swift
+# SwiftUI, Apple Markdown attributes and the terminal are unavailable on Linux.
+echo 'class TerminalModel {
+ init(target: Target, log: AppLog) {}
+ func end() {}
+ func sceneChanged(active: Bool) {}
+}'
+sed '/^import SwiftUI/d' "$models/WindowModel.swift"
+sed '/let pictures = text.runs/,+1d' "$models/FileStop.swift"
+sed 's/URL.applicationSupportDirectory/FileManager.default.temporaryDirectory/' "$models/Outbox.swift"
 sed -n '/^extension SessionModel {/,/^}/p' astra/tmls/AstraHome.swift
 sed -n '/^extension SessionState {/,/^}/p' ipad/tmls/Views/StatusMark.swift
-sed -n '/^enum MarkdownBlock:/,$p' ipad/tmls/Views/MarkdownView.swift
+sed -n '/^enum MarkdownBlock:/,$p' astra/tmls/Views/MarkdownView.swift | sed '/try? AttributedString(markdown:/,+1c\        AttributedString(text)'
 } | swiftc -whole-module-optimization -typecheck "${flags[@]}" -I astra/MobileCoreFFI \
-      "$bindings" "$models"/{AppModel,HostModel,SessionModel}.swift astra/tmls/ReviewSnapshot.swift astra/tmls/Overview.swift -
-echo "Checked models, bindings, layout enum, session labels, review logic and Markdown parser"
+      "$bindings" "$models"/{AppModel,HostModel,SessionModel,GroupModel}.swift astra/tmls/ReviewSnapshot.swift astra/tmls/Overview.swift -
+echo "Checked models, bindings, window navigation, session labels, review logic and Markdown parser"
 
 # The interpreter needs only the value types, without the Rust link symbols.
 {
@@ -40,7 +48,9 @@ echo "Checked models, bindings, layout enum, session labels, review logic and Ma
   echo 'import Foundation'
   echo 'import Observation'
   sed -nE '/^public (enum|struct) (Choice|Dialog|Asking|Answer|Answered|ChatItem|ChatKind|CloseReason|HostState|Look|SessionRow|SessionState|Home|HomeItem|HomeBlock|Login|Target):/,/^}/p; /^enum ActError:/,/^}/p' "$bindings"
-  cat "$models/SessionModel.swift" astra/tmls/{Overview,ReviewSnapshot}.swift
+  sed -n '/^extension ChatItem: Sendable/p; /^extension ChatKind: Sendable/p' "$bindings"
+  sed '/^    func files()/,/^    static func words(for error:/d' "$models/SessionModel.swift"
+  cat astra/tmls/{Overview,ReviewSnapshot}.swift
   sed -n '/^@MainActor @Observable/,/^}/p' "$views/StillList.swift"
   sed -n '/^extension SessionState {/,/^}/p' "$views/StatusMark.swift"
   sed -n '/^extension SessionModel {/,/^}/p' astra/tmls/AstraHome.swift

@@ -1,5 +1,15 @@
 // In-memory transport only. The real SessionModel, ListHold and Overview are compiled below.
+enum WindowModel { enum Tab { case main, all, waiting } }
+struct MarkdownBlock: Equatable, Sendable {
+    static func blocks(of text: String) -> [Self] { [] }
+}
+func sameReply(reply: String, writing: String) -> Bool { reply == writing }
+enum Outbox {
+    static func messages(of id: SessionID) -> [Outgoing] { [] }
+    static func save(_ messages: [Outgoing], of id: SessionID) -> Bool { true }
+}
 struct Chat {
+    func changed() async {}
     func refresh() async throws -> [ChatItem]? { nil }
 }
 
@@ -29,14 +39,14 @@ struct Chat {
     var state = HostState.online
     var link: HostLink? = HostLink()
     var problem: (title: String, detail: String)?
-    var day: Home?
-    var dayProblem: String?
-    let address = Address()
-    struct Address { var dayFolder: String? }
+    var nameInLists: String? { nil }
+    func readAlong(_ name: String, _ on: Bool) {}
     func login() -> Login? { nil }
 }
 
 @MainActor final class AppModel {
+    let groups = [0, 1]
+    func main(of group: Int) -> SessionID? { group == 0 ? sessions.first?.id : nil }
     var hosts: [HostModel] = [HostModel()]
     var sessions: [SessionModel] = []
     func session(_ id: SessionID) -> SessionModel? { sessions.first { $0.id == id } }
@@ -94,6 +104,9 @@ struct Chat {
     try await Task.sleep(for: .milliseconds(60))
     precondition(link.answers == [.choice(number: 1)])
     let waiting = Overview(app)
+    precondition(waiting.visible(waiting.entries[0], in: .main))
+    precondition(waiting.visible(waiting.entries[0], in: .waiting))
+    precondition(!held.visible(held.entries[0], in: .waiting))
     row.pane = "replacement"
     session.update(row)
     precondition(waiting.waiting[0].resolve(in: app) == nil)

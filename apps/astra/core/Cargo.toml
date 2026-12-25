@@ -1,0 +1,32 @@
+[package]
+name = "mobile-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "tmls for iPad: SSH connections, session list, dialogs, chats and terminal (no UI)"
+
+[lib]
+name = "mobile_core"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[features]
+# only for the program that writes the Swift bindings
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+client-core = { path = "../../../crates/client-core" }
+serde_json = "1"
+# ring instead of the default aws-lc-rs: builds for iOS without cmake. No RSA: Ed25519 and ECDSA host keys.
+russh = { version = "=0.67.1", default-features = false, features = [
+    "ring", "kex-ecdh", "kex-mlkem", "key-ecdsa", "cipher-aes-gcm", "cipher-aes-ctr",
+] }
+rand = { version = "0.10", features = ["thread_rng"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+uniffi = "=0.33.0"
+
+[workspace]

@@ -1,24 +1,33 @@
 import SwiftUI
 
+struct SessionTabs: View {
+    let count: Int
+    @Environment(WindowModel.self) private var window
+
+    var body: some View {
+        @Bindable var window = window
+        Picker("Show sessions", selection: $window.tab) {
+            ForEach(WindowModel.Tab.allCases, id: \.self) { tab in
+                Text(tab == .waiting ? "Waiting \(count)" : tab.title).tag(tab)
+            }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityIdentifier("sessionFilter")
+    }
+}
+
 struct AstraRail: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var multi
     @State private var search = ""
-    private enum Filter: String, CaseIterable {
-        case all = "All"
-        case waiting = "Waiting"
-        case drafts = "Drafts"
-    }
-    @State private var filter = Filter.all
     @State private var hold = ListHold()
     @State private var snapshot: Overview?
 
     private func visible(_ overview: Overview) -> [Overview.Entry] {
         overview.entries.filter { session in
-            (filter != .waiting || session.row.state == .waiting) &&
-            (filter != .drafts || !session.draft.isEmpty) &&
+            overview.visible(session, in: window.tab) &&
             (search.isEmpty || session.row.name.localizedCaseInsensitiveContains(search)
              || session.hostLabel.localizedCaseInsensitiveContains(search))
         }.sorted { $0.row.name.localizedStandardCompare($1.row.name) == .orderedAscending }
@@ -28,17 +37,13 @@ struct AstraRail: View {
         let overview = snapshot ?? Overview(app)
         let rows = visible(overview)
         List {
-            Button { window.showToday() } label: {
+            SessionTabs(count: overview.waiting.count)
+            Button { window.showPage(.inbox) } label: {
                 Label("Inbox", systemImage: "tray.full")
                     .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
             }
             .badge(overview.waiting.count)
             .accessibilityIdentifier("today")
-            Picker("Show sessions", selection: $filter) {
-                ForEach(Filter.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("sessionFilter")
             ForEach(overview.hosts) { host in
                 Section(host.label) {
                     if host.problem != nil { HostProblemRow(host: host) }
@@ -48,7 +53,7 @@ struct AstraRail: View {
                 }
             }
             if rows.isEmpty && !overview.hosts.isEmpty {
-                Text(filter == .drafts ? "No saved drafts" : "No matching sessions")
+                Text(window.tab == .main ? "No matching main sessions. Choose All or set up Main in Settings." : "No matching sessions")
                     .foregroundStyle(.secondary)
             }
         }
@@ -56,7 +61,7 @@ struct AstraRail: View {
         .navigationTitle("Astra")
         .searchable(text: $search, prompt: "Session or computer")
         .toolbar {
-            Button("Hosts", systemImage: "server.rack") { window.showsHosts = true }
+            Button("Settings", systemImage: "gear") { window.showsHosts = true }
         }
         .holdOverview(overview, snapshot: $snapshot, hold: hold)
         .refreshable { app.refresh() }
@@ -65,9 +70,7 @@ struct AstraRail: View {
     private func row(_ session: Overview.Entry) -> some View {
         Button {
             guard let session = session.resolve(in: app) else { return }
-            if filter != .all && session.hasChat { window.show(.chat, of: session) }
-            window.open = session.id
-            window.compactColumn = .detail
+            window.showChat(session.id)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: session.railIcon)
@@ -78,7 +81,7 @@ struct AstraRail: View {
                                 in: .circle)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.row.name).font(.headline).lineLimit(1)
-                    Text(filter == .drafts ? session.draft : session.railCaption)
+                    Text(session.railCaption)
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
@@ -148,14 +151,11 @@ struct AstraHome: View {
                             withAnimation(.smooth(duration: 0.22)) { expanded.toggle() }
                         }
                     }
-                    ForEach(overview.hosts.filter { $0.hasDay }) { host in
-                        DayBrief(host: host)
-                    }
                     let running = overview.entries.filter { $0.row.state == .running }
                     if !running.isEmpty {
                         DisclosureGroup("\(running.count) running") {
                             ForEach(running) { session in
-                                Button("\(session.row.name) · \(session.hostLabel)") {
+                                Button(session.destination) {
                                     if session.resolve(in: app)?.row.state == .running { window.open = session.id }
                                 }
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -172,7 +172,6 @@ struct AstraHome: View {
         .holdOverview(overview, snapshot: $held, hold: hold)
         .refreshable {
             app.refresh()
-            for host in app.hosts { await host.readDay() }
         }
     }
 
@@ -187,7 +186,7 @@ struct AstraHome: View {
                     HStack {
                         Label(session.row.name, systemImage: session.railIcon)
                             .font(.headline)
-                        Text(session.hostLabel).foregroundStyle(.secondary)
+                        if !session.hostLabel.isEmpty { Text(session.hostLabel).foregroundStyle(.secondary) }
                         Spacer()
                         WaitTime(session: session)
                     }
@@ -213,7 +212,7 @@ struct AstraHome: View {
                     Image(systemName: session.railIcon).foregroundStyle(.orange).frame(width: 26)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(session.requestTitle).font(.headline).lineLimit(2)
-                        Text("\(session.row.name) · \(session.hostLabel)").font(.subheadline).foregroundStyle(.secondary)
+                        Text(session.destination).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
                     WaitTime(session: session)
@@ -240,58 +239,6 @@ private struct WaitTime: View {
                 }
             }
             .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct DayBrief: View {
-    let host: Overview.Host
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Divider()
-            Text("Today · \(host.label)").font(.title2.bold())
-            if let problem = host.dayProblem { Text(problem).foregroundStyle(.secondary) }
-            if let day = host.day {
-                BriefSection(title: "Needs you", block: day.needs)
-                BriefSection(title: "Failed", block: day.failed)
-                BriefSection(title: "Results", block: day.results)
-            }
-        }
-        .task(id: "\(host.model.state == .online) \(host.model.address.dayFolder ?? "")") {
-            while !Task.isCancelled && host.model.state == .online {
-                await host.model.readDay()
-                try? await Task.sleep(for: .seconds(60))
-            }
-        }
-    }
-}
-
-private struct BriefSection: View {
-    let title: String
-    let block: HomeBlock
-    @State private var all = false
-
-    var body: some View {
-        if !block.items.isEmpty || block.problem != nil {
-            HStack {
-                Text(title).font(.headline)
-                if let raw = block.updated, let date = ISO8601DateFormatter().date(from: raw),
-                   let minutes = block.oldAfterMin {
-                    Text("\(Date.now.timeIntervalSince(date) > Double(minutes) * 60 ? "Old, from" : "As of") \(date.formatted())")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if let problem = block.problem { Text(problem).foregroundStyle(.secondary) }
-            ForEach(Array(block.items.prefix(all ? block.items.count : 3).enumerated()), id: \.offset) { _, item in
-                VStack(alignment: .leading) {
-                    Text(item.title)
-                    if let detail = item.detail { Text(detail).foregroundStyle(.secondary) }
-                    if let label = item.label { Text(label).font(.caption) }
-                }
-            }
-            if block.items.count > 3 {
-                Button(all ? "Show fewer" : "Show all") { all.toggle() }
-            }
         }
     }
 }
@@ -333,8 +280,11 @@ extension SessionModel {
         return row.reason ?? row.title ?? row.state.words
     }
 
+    var destination: String { hostLabel.map { "\(row.name) · \($0)" } ?? row.name }
+
     var subtitle: String {
-        hostState == .online ? "\(hostLabel) · \(row.state.words)" : "\(hostLabel) · Disconnected"
+        let status = hostState == .online ? row.state.words : "Disconnected"
+        return hostLabel.map { "\($0) · \(status)" } ?? status
     }
 }
 
@@ -344,10 +294,10 @@ struct HostProblemRow: View {
     var body: some View {
         if let problem = host.problem {
             DisclosureGroup {
-                Text(problem.detail).textSelection(.enabled)
+                Text("See Settings for connection details.")
                 Button("Try again") { host.model.refresh() }
             } label: {
-                Label("\(host.label) · \(problem.title)", systemImage: "wifi.exclamationmark")
+                Label(host.label.isEmpty ? problem.title : "\(host.label) · \(problem.title)", systemImage: "wifi.exclamationmark")
                     .font(.subheadline)
             }
         }
