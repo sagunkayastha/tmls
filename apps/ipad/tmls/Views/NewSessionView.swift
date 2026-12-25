@@ -233,8 +233,9 @@ private struct FolderPage: View {
 
 /// The question before a session ends. One that others hang on wants its name typed.
 struct EndQuestion: ViewModifier {
-    @Environment(AppModel.self) private var app
-    @Environment(WindowModel.self) private var window
+    // Given, not from the environment: it stands around the view that sets that
+    let app: AppModel
+    let window: WindowModel
     @State private var typed = ""
     @State private var failed: String?
 

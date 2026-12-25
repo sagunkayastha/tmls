@@ -152,7 +152,7 @@ struct RootView: View {
                     .environment(window)
                     .modifier(Styled(preferences: app.preferences))
             }
-            .modifier(EndQuestion())
+            .modifier(EndQuestion(app: app, window: window))
             .background { WindowStyle(style: app.preferences.style) }
             .modifier(Styled(preferences: app.preferences))
             .alert("New host", isPresented: $asksTrust, presenting: toTrust) { host in
