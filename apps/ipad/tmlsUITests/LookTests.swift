@@ -288,11 +288,11 @@ final class LookTests: XCTestCase {
         try shot("new-session")
         any("anotherFolder").tap()
         appears(any("inside projects"), "a folder in the home folder")
-        let search = app.searchFields["Folder in here"]
-        search.tap()
-        search.typeText("nothing like it")
+        let folders = app.searchFields["Folder in here"]
+        folders.tap()
+        folders.typeText("nothing like it")
         XCTAssertTrue(any("inside projects").waitForNonExistence(timeout: 5), "the search leaves everything")
-        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15) + "PROJ")
+        folders.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15) + "PROJ")
         appears(any("inside projects"), "the folder that was looked for")
         try shot("folder-search")
         any("inside projects").tap()
