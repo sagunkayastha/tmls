@@ -207,6 +207,7 @@ final class LookTests: XCTestCase {
         XCTAssertLessThanOrEqual(command.frame.maxX, files.minX, "the command lies under the files")
         XCTAssertLessThanOrEqual(approve.frame.maxX, files.minX, "the answers lie under the files")
         try shot("files")
+        endInSight("beside the files")
         any("file plan.md").tap()
         appears(any("page"), "the page")
         appears(any("table"), "the table in it")
@@ -262,8 +263,8 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         inSight(command, "the command upright")
         XCTAssertTrue(onScreen(any("mainButton")) && onScreen(any("overviewButton")), "the two buttons upright")
-        XCTAssertLessThanOrEqual(text("All 12 tests").frame.maxY, command.frame.minY, "the end of the chat lies behind the question")
         try shot("chat-upright")
+        endInSight("upright")
         slide(from: 0.8, to: 0.2)
         appears(any("closeFiles"), "the files upright")
         try shot("files-upright")
@@ -375,6 +376,14 @@ final class LookTests: XCTestCase {
         app.keyboards.buttons["Hide keyboard"].firstMatch.tap()
         for _ in 0..<20 where up() { Thread.sleep(forTimeInterval: 0.5) }
         XCTAssertFalse(up(), "the keyboard stays")
+    }
+
+    /// The chat's last words, between the bar on top and the question
+    private func endInSight(_ place: String) {
+        let end = text("All 12 tests")
+        guard end.exists else { return XCTFail("no end of the chat \(place)") }
+        XCTAssertLessThanOrEqual(end.frame.maxY, any("dialogText").frame.minY, "the end of the chat lies behind the question \(place)")
+        XCTAssertGreaterThanOrEqual(end.frame.minY, 60, "the end of the chat is too high \(place)")
     }
 
     /// All of its width on the screen

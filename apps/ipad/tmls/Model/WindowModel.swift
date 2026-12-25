@@ -65,7 +65,7 @@ final class WindowModel {
     private var later: [SessionID] = []
     /// What was open before the change to that look, whose first page has nothing open
     @ObservationIgnored private var openBefore: SessionID?
-    /// The lowest block in sight, for each chat
+    /// The lowest block in sight, for each chat the user has scrolled up
     var places: [SessionID: String] = [:]
     /// Chats the user has left further up than their end
     var scrolledUp: Set<SessionID> = []

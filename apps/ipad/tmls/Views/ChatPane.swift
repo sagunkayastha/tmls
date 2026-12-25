@@ -16,31 +16,20 @@ struct ChatPane: View {
     /// Wide enough to read, on any width
     static let width: CGFloat = 700
     private static let writingID = "writing"
-    /// The user has scrolled up: the chat does not pull them back to its end. The place does not
-    /// tell: it is an earlier block also when a question covers the last one.
+    /// The user has scrolled up: the chat does not pull them back to its end
     private var away: Bool { window.scrolledUp.contains(session.id) }
 
-    var body: some View {
-        ScrollViewReader { reader in
-            chat(reader)
-            // The iPad turns, a panel or a question opens: who was at the end stays there
-            .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
-                Task {
-                    // The blocks get their new sizes first
-                    try? await Task.sleep(for: .milliseconds(60))
-                    guard !away, let last = session.writing.isEmpty ? session.chat.last?.id : Self.writingID else { return }
-                    reader.scrollTo(last, anchor: .bottom)
-                }
-            }
-            .onChange(of: session.writing) {
-                // The place is still the same block, which has grown out of sight
-                guard !away, !session.writing.isEmpty, place.wrappedValue == nil || place.wrappedValue == Self.writingID else { return }
-                withAnimation(.smooth(duration: 0.25)) { reader.scrollTo(Self.writingID, anchor: .bottom) }
-            }
-        }
+    @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
+    /// A finger moves the chat, or it still runs from that
+    @State private var moving = false
+
+    /// What moves the end of the chat away from the end of the screen
+    private struct Extent: Equatable {
+        let content, bottom: CGFloat
+        let container: CGSize
     }
 
-    private func chat(_ reader: ScrollViewProxy) -> some View {
+    var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 ForEach(session.chat) { block in
@@ -66,7 +55,16 @@ struct ChatPane: View {
         // Margins, not padding: scrolling to the last block keeps them
         .contentMargins(.vertical, 14, for: .scrollContent)
         .defaultScrollAnchor(.bottom)
-        .scrollPosition(id: place, anchor: .bottom)
+        .scrollPosition($position, anchor: .bottom)
+        // The iPad turns, a panel or a question opens, the chat grows: who was at the end stays there
+        .onScrollGeometryChange(for: Extent.self) {
+            Extent(content: $0.contentSize.height, bottom: $0.contentInsets.bottom, container: $0.containerSize)
+        } action: { _, _ in
+            if !away, !moving { position.scrollTo(edge: .bottom) }
+        }
+        .onAppear {
+            if away, let place = window.places[session.id] { position.scrollTo(id: place, anchor: .bottom) }
+        }
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("chat")
         .overlay {
@@ -83,8 +81,7 @@ struct ChatPane: View {
             if away {
                 Button("Latest", systemImage: "arrow.down") {
                     window.scrolledUp.remove(session.id)
-                    guard let last = session.writing.isEmpty ? session.chat.last?.id : Self.writingID else { return }
-                    withAnimation(.smooth) { reader.scrollTo(last, anchor: .bottom) }
+                    withAnimation(.smooth) { position.scrollTo(edge: .bottom) }
                 }
                 .buttonStyle(.glass)
                 .padding(.bottom, 10)
@@ -93,17 +90,18 @@ struct ChatPane: View {
             }
         }
         .animation(.smooth, value: away)
-        .onChange(of: session.writing.isEmpty ? session.chat.last?.id : Self.writingID) { old, new in
-            // Follow the end only for someone who is there
-            if !away, place.wrappedValue == nil || place.wrappedValue == old {
-                withAnimation(.smooth) { place.wrappedValue = new }
-            }
-        }
         .onScrollPhaseChange { old, new, context in
             // Only what fingers and the pointer did, not the chat's own scrolling
-            guard new == .idle, old == .interacting || old == .decelerating else { return }
+            if new == .interacting { moving = true }
+            guard new == .idle, moving else { return }
+            moving = false
             let seen = context.geometry
-            if seen.visibleRect.maxY < seen.contentSize.height - 60 { window.scrolledUp.insert(session.id) } else { window.scrolledUp.remove(session.id) }
+            if seen.visibleRect.maxY < seen.contentSize.height - 60 {
+                window.scrolledUp.insert(session.id)
+                window.places[session.id] = position.viewID(type: String.self)
+            } else {
+                window.scrolledUp.remove(session.id)
+            }
         }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 10) {
@@ -130,10 +128,6 @@ struct ChatPane: View {
         }
         .task(id: session.row.chat) { await session.followChat() }
         .task { await session.readAlong() }
-    }
-
-    private var place: Binding<String?> {
-        Binding(get: { window.places[session.id] }, set: { window.places[session.id] = $0 })
     }
 }
 
