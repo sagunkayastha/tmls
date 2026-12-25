@@ -3,7 +3,6 @@ import SwiftUI
 /// Look C: one question at a time. The card in front is a session that waits; the ones behind it
 /// follow. Under it, in short, what else goes on. A session opens over it.
 struct QuestionsLook: View {
-    @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Namespace private var zoom
 
@@ -11,15 +10,11 @@ struct QuestionsLook: View {
         @Bindable var window = window
         NavigationStack {
             QuestionsHome(zoom: zoom)
-                .navigationDestination(item: $window.open) { id in
-                    let session = app.session(id)
-                    PageOrReason(id: id)
-                        .id(id)
-                        .navigationTitle(session?.row.name ?? id.name)
-                        .navigationSubtitle(session?.subtitle ?? "")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar { DetailBar(session: session, app: app, window: window) }
-                        .navigationTransition(.zoom(sourceID: id, in: zoom))
+                .navigationDestination(item: $window.page) { page in
+                    switch page {
+                    case .overview: DetailView(open: nil)
+                    case let .session(id): DetailView(open: id).navigationTransition(.zoom(sourceID: id, in: zoom))
+                    }
                 }
         }
     }
@@ -60,10 +55,7 @@ private struct QuestionsHome: View {
         .navigationTitle("One question at a time")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { LookMenu(window: window) }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Hosts", systemImage: "server.rack") { window.showsHosts = true }
-            }
+            HomeBar(app: app, window: window)
         }
     }
 
@@ -141,6 +133,11 @@ private struct QuestionCard: View {
     @ViewBuilder private var content: some View {
         // The question first gets the room it needs, what Claude said last gets the rest
         LastWords(session: session)
+            .environment(\.openURL, OpenURLAction { url in
+                guard let path = FileLink.path(of: url) else { return .systemAction }
+                window.openFile(path, of: session.id)
+                return .handled
+            })
         AskCard(session: session, bare: true) { open() }
             .layoutPriority(1)
             .disabled(!ready)
@@ -219,7 +216,7 @@ private struct HomeTiles: View {
         app.groups.flatMap { group in
             group.lines(part, app).map {
                 // Both halves count their lines from 0
-                GroupLine(id: "\(group.id) \($0.id)", title: $0.title, detail: $0.detail, since: $0.since, session: $0.session)
+                GroupLine(id: "\(group.id) \($0.id)", title: $0.title, detail: $0.detail, since: $0.since, session: $0.session, group: $0.group)
             }
         }
     }

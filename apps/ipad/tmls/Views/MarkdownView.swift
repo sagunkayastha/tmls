@@ -42,11 +42,15 @@ enum MarkdownBlock: Equatable, Sendable {
     case heading(Int, AttributedString)
     case item(depth: Int, mark: String, AttributedString)
     case quote(AttributedString)
-    case code(String)
+    case code(AttributedString)
 
     private static func inline(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(text)
+        FileLink.added(to: (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(text))
+    }
+
+    private static func plain(_ lines: [String]) -> AttributedString {
+        FileLink.added(to: AttributedString(lines.joined(separator: "\n")))
     }
 
     static func blocks(of text: String) -> [MarkdownBlock] {
@@ -57,14 +61,14 @@ enum MarkdownBlock: Equatable, Sendable {
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(inline(paragraph.joined(separator: "\n")))) }
             // A table keeps its columns only in a fixed-width font
-            if !table.isEmpty { blocks.append(.code(table.joined(separator: "\n"))) }
+            if !table.isEmpty { blocks.append(.code(plain(table))) }
             (paragraph, table) = ([], [])
         }
         for line in text.components(separatedBy: "\n") {
             let bare = line.trimmingCharacters(in: .whitespaces)
             if bare.hasPrefix("```") {
                 if let lines = code {
-                    blocks.append(.code(lines.joined(separator: "\n")))
+                    blocks.append(.code(plain(lines)))
                     code = nil
                 } else {
                     flush()
@@ -93,7 +97,7 @@ enum MarkdownBlock: Equatable, Sendable {
             }
         }
         // A code block Claude has not finished yet
-        if let code { blocks.append(.code(code.joined(separator: "\n"))) }
+        if let code { blocks.append(.code(plain(code))) }
         flush()
         return blocks
     }

@@ -28,9 +28,14 @@ final class WindowModel {
 
     /// The open session; nil is the overview
     var open: SessionID? { didSet { if open != oldValue { opened() } } }
-    var columns = NavigationSplitViewVisibility.automatic
-    /// Where there is room for one column only
-    var compactColumn = NavigationSplitViewColumn.sidebar
+    /// The overview over the cards of the other look; in the first look nothing open is the overview
+    private(set) var overviewOnTop = false
+    /// The panels at the sides
+    var showsList = false
+    var showsFiles = false
+    var filesFill = false
+    /// What is open in the files panel, on top of its list
+    var stops: [FileStop] = []
     var showsHosts = false
     private(set) var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .split
     /// The card in front in the look with one question at a time
@@ -57,7 +62,23 @@ final class WindowModel {
 
     func show(_ pane: Pane, of session: SessionModel) { panes[session.id] = pane }
 
-    private func opened() { app.setFront(open) }
+    private func opened() {
+        app.setFront(open)
+        // The files are the session's
+        (stops, showsList) = ([], false)
+        if open == nil { closeFiles() } else { overviewOnTop = false }
+    }
+
+    // MARK: files
+
+    /// Opens a file that a text names, beside the session it belongs to
+    func openFile(_ path: String, of session: SessionID? = nil) {
+        if let session { open = session }
+        stops = [.named(path)]
+        (showsFiles, showsList) = (true, false)
+    }
+
+    func closeFiles() { (showsFiles, filesFill) = (false, false) }
 
     // MARK: look
 
@@ -72,10 +93,11 @@ final class WindowModel {
             if let open { front = open }
             open = nil
         case .split:
-            if open == nil { open = openBefore }
-            compactColumn = .detail
+            if open == nil, !overviewOnTop { open = openBefore }
+            overviewOnTop = false
         }
         look = new
+        showsList = false
         UserDefaults.standard.set(new.rawValue, forKey: "look")
     }
 
@@ -106,20 +128,43 @@ final class WindowModel {
         if !later.allSatisfy(due.contains) { later.removeAll { !due.contains($0) } }
     }
 
-    /// The first page
     func showMain() {
         open = app.main
-        compactColumn = .detail
+        showsList = false
     }
 
-    /// The second page
     func showOverview() {
         open = nil
-        compactColumn = .detail
+        (overviewOnTop, showsList) = (look == .questions, false)
     }
 
-    /// To the other page; from any other session to the overview
-    func turn() { if open == nil { showMain() } else { showOverview() } }
+    /// To a session with something to talk about in its message box. What was there stays.
+    func talk(to id: SessionID, about text: String) {
+        if let session = app.session(id), !session.draft.contains(text) {
+            session.draft = session.draft.isEmpty ? text : session.draft + "\n" + text
+            panes[id] = nil
+        }
+        open = id
+    }
+
+    var overviewIsOpen: Bool { open == nil && (look == .split || overviewOnTop) }
+
+    /// What lies over the cards
+    enum Page: Hashable { case overview, session(SessionID) }
+
+    var page: Page? {
+        get { open.map(Page.session) ?? (overviewOnTop ? .overview : nil) }
+        set {
+            switch newValue {
+            case let .session(id): open = id
+            case .overview: showOverview()
+            case nil: (open, overviewOnTop) = (nil, false)
+            }
+        }
+    }
+
+    /// To the overview, or from there to the main session
+    func turn() { if overviewIsOpen, app.main != nil { showMain() } else { showOverview() } }
 
     /// To the next session that waits
     func nextQuestion() {

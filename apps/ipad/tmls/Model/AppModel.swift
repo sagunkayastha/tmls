@@ -20,6 +20,7 @@ final class AppModel {
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     init() {
+        FileStore.clear()
         hostKeys = defaults.dictionary(forKey: "hostKeys") as? [String: String] ?? [:]
         let start = defaults.data(forKey: "start").flatMap { try? JSONDecoder().decode(Start.self, from: $0) }
         main = start?.main
@@ -60,6 +61,13 @@ final class AppModel {
     func readGroups() {
         guard active else { return }
         for group in groups { Task { await group.read(self) } }
+    }
+
+    /// The session that speaks for a half. The first half's is else the app's main one.
+    func main(of group: GroupModel) -> SessionID? {
+        group.settings.main
+            ?? sessions.first { $0.row.name.lowercased() == group.name.lowercased() }?.id
+            ?? (group.id == 0 ? main : nil)
     }
 
     /// The first half that names the session

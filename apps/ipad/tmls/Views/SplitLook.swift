@@ -1,43 +1,27 @@
 import SwiftUI
 
-/// Look A: the list beside the open session
+/// Look A: the open session or the overview. The list and the files slide in over it.
 struct SplitLook: View {
     @Environment(WindowModel.self) private var window
 
     var body: some View {
-        @Bindable var window = window
-        NavigationSplitView(columnVisibility: $window.columns, preferredCompactColumn: $window.compactColumn) {
-            SessionList()
-                .navigationSplitViewColumnWidth(min: 280, ideal: 330, max: 420)
-        } detail: {
-            NavigationStack {
-                DetailView()
-            }
-        }
+        NavigationStack { DetailView(open: window.open) }
     }
 }
 
-private enum Place: Hashable {
-    case overview
-    case session(SessionID)
-}
-
+/// All sessions, in the panel on the left. A tap opens one and closes the list.
 struct SessionList: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var severalWindows
-    @Environment(\.horizontalSizeClass) private var width
     @State private var hold = ListHold()
     /// The rows as they were when the hold began
     @State private var held: ListRows?
 
     var body: some View {
         let rows = held ?? current
-        List(selection: place) {
-            Label("Overview", systemImage: "rectangle.split.2x1")
-                .tag(Place.overview)
-                .accessibilityIdentifier("overviewRow")
+        List {
             ForEach(app.hosts.filter { rows.problems.contains($0.id) }) { host in
                 HostProblemRow(host: host)
             }
@@ -48,8 +32,15 @@ struct SessionList: View {
                     Section {
                         ForEach(found, id: \.self) { id in
                             if let session = app.session(id) {
-                                SessionRowView(session: session)
-                                    .tag(Place.session(session.id))
+                                Button { withAnimation(.snappy(duration: 0.3)) { choose(id) } } label: {
+                                    SessionRowView(session: session).contentShape(.rect)
+                                }
+                                    .buttonStyle(.plain)
+                                    .hoverEffect()
+                                    .listRowBackground(RoundedRectangle(cornerRadius: 14)
+                                        .fill(window.open == id ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.clear)))
+                                    .accessibilityAddTraits(window.open == id ? .isSelected : [])
+                                    .accessibilityIdentifier("session \(session.row.name)")
                                     .contextMenu {
                                         if severalWindows {
                                             Button("Open in New Window", systemImage: "macwindow.badge.plus") {
@@ -59,7 +50,7 @@ struct SessionList: View {
                                     }
                             } else {
                                 // Ended while the rows are held: its place stays until they move again
-                                Text("Ended").foregroundStyle(.secondary).padding(.vertical, 12).selectionDisabled()
+                                Text("Ended").foregroundStyle(.secondary).padding(.vertical, 12)
                             }
                         }
                     } header: {
@@ -82,23 +73,16 @@ struct SessionList: View {
         .refreshable { app.refresh() }
         .navigationTitle("Sessions")
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Hosts", systemImage: "server.rack") { window.showsHosts = true }
             }
         }
     }
 
-    /// In one column nothing is chosen while the list itself is in front
-    private var place: Binding<Place?> {
-        Binding {
-            if let open = window.open { .session(open) } else { width == .compact ? nil : .overview }
-        } set: { place in
-            switch place {
-            case let .session(id): window.open = id
-            case .overview: window.showOverview()
-            case nil: window.open = nil
-            }
-        }
+    private func choose(_ id: SessionID) {
+        window.open = id
+        window.showsList = false
     }
 
     private var current: ListRows {
@@ -125,8 +109,6 @@ private struct ListRows: Equatable {
 
 struct SessionRowView: View {
     let session: SessionModel
-    /// Increased on the coloured background of the chosen row, where grey is too pale
-    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -136,21 +118,18 @@ struct SessionRowView: View {
                     Text(session.row.name)
                         .fontWeight(session.row.unread || session.row.state == .waiting ? .semibold : .medium)
                     Spacer(minLength: 8)
-                    Text(session.hostLabel).font(.footnote).foregroundStyle(quiet)
+                    Text(session.hostLabel).font(.footnote).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 Text(session.summary)
                     .font(.subheadline)
-                    .foregroundStyle(session.row.state == .waiting ? AnyShapeStyle(.primary) : quiet)
+                    .foregroundStyle(session.row.state == .waiting ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .lineLimit(1)
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("session \(session.row.name)")
     }
-
-    private var quiet: AnyShapeStyle { prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary) }
 }
 
 extension SessionModel {
@@ -192,7 +171,6 @@ struct HostProblemRow: View {
             }
         }
         .foregroundStyle(.primary)
-        .selectionDisabled()
         .popover(isPresented: $showsDetail) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(problem.title).font(.headline)

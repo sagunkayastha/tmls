@@ -117,6 +117,55 @@ final class SessionModel: Identifiable {
         }
     }
 
+    // MARK: files
+
+    /// The folder it is in, and the files it changed or named
+    func files() async throws -> SessionFiles {
+        guard let link = host.link else { throw ActError.NotConnected }
+        // Its chat may not have been open yet
+        if reader == nil, hasChat { _ = await readChat() }
+        let named = await reader?.paths() ?? []
+        return try await link.sessionFiles(name: row.name, pane: row.pane, paths: named)
+    }
+
+    func folder(_ path: String) async throws -> [HostFile] {
+        guard let link = host.link else { throw ActError.NotConnected }
+        return try await link.folder(path: path)
+    }
+
+    func find(_ path: String) async throws -> HostFile {
+        guard let link = host.link else { throw ActError.NotConnected }
+        return try await link.findFile(name: row.name, path: path)
+    }
+
+    /// Brings a file to this iPad, in pieces: `step` hears how much of it is there
+    func load(_ file: HostFile, step: (Double) -> Void) async throws -> URL {
+        let place = try FileStore.place(for: file, of: id.host)
+        if FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) { return place }
+        // Under another name until it is whole
+        let part = place.deletingLastPathComponent().appending(path: UUID().uuidString)
+        try Data().write(to: part)
+        let writer = try FileHandle(forWritingTo: part)
+        defer { try? writer.close() }
+        var at: UInt64 = 0
+        while at < file.size {
+            try Task.checkCancellation()
+            guard let link = host.link else { throw ActError.NotConnected }
+            let bytes = try await link.readFile(path: file.path, start: at, length: 512 << 10)
+            // It has become shorter
+            if bytes.isEmpty { break }
+            try writer.write(contentsOf: bytes)
+            at += UInt64(bytes.count)
+            step(min(1, Double(at) / Double(file.size)))
+        }
+        if !FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) {
+            try FileManager.default.moveItem(at: part, to: place)
+        }
+        return place
+    }
+
+    static func words(for error: any Error) -> String { (error as? ActError)?.words ?? error.localizedDescription }
+
     // MARK: answer
 
     /// `number` is one of the dialog's choices; nil says no.
@@ -313,6 +362,7 @@ extension ActError {
         case .Asks: "It waits for an answer first."
         case .NoMessageBox: "Its message box is not on the screen. Use the terminal."
         case .BadInput: "This cannot be sent."
+        case .NotThere: "The host has no such file now."
         }
     }
 }

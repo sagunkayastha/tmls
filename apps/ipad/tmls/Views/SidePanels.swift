@@ -23,7 +23,7 @@ struct SidePanels<Content: View>: View {
             // Changes when the panel has arrived, not with the finger: a long chat is laid out once
             .padding(.trailing, beside && window.showsFiles ? besideWidth : 0)
             .accessibilityHidden(window.showsList || (window.showsFiles && (!beside || window.filesFill)))
-            .overlay { dim(beside ? 0 : files / width(.files)) { window.showsFiles = false } }
+            .overlay { dim(beside ? 0 : files / width(.files)) { window.closeFiles() } }
             .overlay(alignment: .trailing) {
                 if filesUsed {
                     FilesPanel()
@@ -93,7 +93,7 @@ struct SidePanels<Content: View>: View {
         let opens = shown(panel) + speed * 0.2 > width(panel) / 2
         withAnimation(.snappy(duration: 0.3)) {
             moved = nil
-            if panel == .list { window.showsList = opens } else { window.showsFiles = opens }
+            if panel == .list { window.showsList = opens } else { if opens { window.showsFiles = true } else { window.closeFiles() } }
         }
     }
 

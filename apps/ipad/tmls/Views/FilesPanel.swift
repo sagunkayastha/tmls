@@ -41,7 +41,7 @@ private struct PanelBar: ToolbarContent {
                 withAnimation(.snappy(duration: 0.3)) { window.filesFill.toggle() }
             }
             .accessibilityIdentifier("fillFiles")
-            Button("Close", systemImage: "xmark") { withAnimation(.snappy(duration: 0.3)) { window.showsFiles = false } }
+            Button("Close", systemImage: "xmark") { withAnimation(.snappy(duration: 0.3)) { window.closeFiles() } }
                 .accessibilityIdentifier("closeFiles")
         }
     }

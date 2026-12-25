@@ -63,13 +63,26 @@ final class LookTests: XCTestCase {
 
     private func openSession(_ name: String) {
         let row = any("session \(name)")
-        // The app starts with the chat alone
-        if app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
+        openList()
         appears(row, name)
         row.tap()
         // The rows move when a host comes back, also between finding one and the tap
         if !app.navigationBars[name].waitForExistence(timeout: 8) { row.tap() }
         appears(app.navigationBars[name], "\(name) open")
+    }
+
+    /// Out of sight the list is not there for the test either
+    private func openList() {
+        if !any("look").isHittable { any("listButton").tap() }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(any("look").isHittable, "no list")
+    }
+
+    /// With one finger, in parts of the app's width
+    private func slide(from start: Double, to end: Double, at height: Double = 0.4) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: start, dy: height))
+            .press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: end, dy: height)))
+        Thread.sleep(forTimeInterval: 1)
     }
 
     override func tearDown() async throws {
@@ -119,6 +132,8 @@ final class LookTests: XCTestCase {
         trust.tap()
         appears(text(environment["TMLS_LAPTOP"]!), "the question about laptop")
         trust.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        openList()
 
         for name in ["api-refactor", "search-index", "demo", "greeting", "notes-cli", "web-page"] {
             appears(any("session \(name)"), name)
@@ -127,47 +142,99 @@ final class LookTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    /// The short look at every build: it opens in the chat, the question card is whole with and
-    /// without the list, the overview is whole in both directions
+    /// The short look at every build: it opens in the chat with the question card whole, the list
+    /// and the files slide in and out, a link opens its file, the two buttons, the cards
     func testSmoke() throws {
         try connect("smoke")
         startInMainChat()
-        let command = any("dialogText")
+        let (command, approve) = (any("dialogText"), app.buttons["Approve"])
         appears(command, "the command")
         inSight(command, "the command")
-        inSight(app.buttons["Approve"], "the answers")
+        inSight(approve, "the answers")
+        XCTAssertTrue(any("mainButton").isHittable && any("overviewButton").isHittable, "the two buttons")
         try shot("chat")
-        app.buttons["Show Sidebar"].tap()
-        appears(any("session api-refactor"), "the list")
+
+        // The list from the left, and back
+        slide(from: 0.3, to: 0.75)
+        XCTAssertTrue(any("session search-index").isHittable, "no list after the slide")
+        try shot("list")
+        slide(from: 0.6, to: 0.15)
+        XCTAssertFalse(any("session search-index").isHittable, "the list stays after the slide back")
+
+        // The files from the right
+        slide(from: 0.7, to: 0.2)
+        appears(any("file plan.md"), "the files")
+        let files = any("files").frame
+        XCTAssertLessThanOrEqual(command.frame.maxX, files.minX, "the command lies under the files")
+        XCTAssertLessThanOrEqual(approve.frame.maxX, files.minX, "the answers lie under the files")
+        try shot("files")
+        any("file plan.md").tap()
+        appears(any("page"), "the page")
         Thread.sleep(forTimeInterval: 1)
-        inSight(command, "the command beside the open list")
-        inSight(app.buttons["Approve"], "the answers beside the open list")
-        try shot("chat-list")
-        app.buttons["Hide Sidebar"].tap()
-        any("turn").tap()
+        try shot("file-page")
+        any("fillFiles").tap()
+        Thread.sleep(forTimeInterval: 1)
+        try shot("file-full")
+        any("closeFiles").tap()
+        Thread.sleep(forTimeInterval: 1)
+        let link = app.links["chart.png"].firstMatch
+        appears(link, "the link in the reply")
+        link.tap()
+        appears(any("picture"), "the picture behind the link")
+        Thread.sleep(forTimeInterval: 1)
+        try shot("file-link")
+        slide(from: 0.2, to: 0.7)
+        XCTAssertFalse(any("closeFiles").isHittable, "the files stay after the slide back")
+
+        any("overviewButton").tap()
         appears(app.navigationBars["Overview"], "the overview")
-        XCUIDevice.shared.orientation = .portrait
-        Thread.sleep(forTimeInterval: 2)
-        inSight(any("half 1"), "the first half upright")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        Thread.sleep(forTimeInterval: 2)
         inSight(any("half 1"), "the first half")
         inSight(any("half 2"), "the second half")
+        Thread.sleep(forTimeInterval: 1)
         try shot("overview")
+        // A line leads to its agent or, with its title written but not sent, to the main session
+        any("line greeting").tap()
+        appears(app.buttons["Talk to agent"], "the choices of a line")
+        try shot("overview-line")
+        app.buttons["Talk to agent"].tap()
+        appears(app.navigationBars["greeting"], "the agent")
+        any("overviewButton").tap()
+        any("line greeting").tap()
+        app.buttons["Talk to api-refactor"].tap()
+        appears(app.navigationBars["api-refactor"], "the main session")
+        XCTAssertEqual(any("message").value as? String, "greeting", "the title in the message box")
+        hideKeyboard()
+        any("overviewButton").tap()
+        any("heading 1").tap()
+        appears(app.navigationBars["api-refactor"], "the main session after the heading")
+        any("overviewButton").tap()
+        any("mainButton").tap()
+        appears(app.navigationBars["api-refactor"], "the main session after its button")
+        hideKeyboard()
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        inSight(command, "the command upright")
+        XCTAssertTrue(any("mainButton").isHittable && any("overviewButton").isHittable, "the two buttons upright")
+        try shot("chat-upright")
+        slide(from: 0.8, to: 0.2)
+        appears(any("closeFiles"), "the files upright")
+        try shot("files-upright")
+        any("closeFiles").tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
 
-        // The other look: the same question on a card, and back
+        // The other look: the same question on a card
+        openList()
         any("look").tap()
         app.buttons["One question at a time"].firstMatch.tap()
         appears(any("card api-refactor"), "the card")
         inSight(any("dialogText"), "the command on the card")
-        inSight(app.buttons["Approve"], "the answers on the card")
+        inSight(approve, "the answers on the card")
         XCTAssertGreaterThan(any("dialogText").frame.height, 60, "Approve without a readable command")
         Thread.sleep(forTimeInterval: 1)
         try shot("questions")
         app.buttons["Later"].tap()
         appears(any("card greeting"), "the next card")
-        Thread.sleep(forTimeInterval: 1)
-        try shot("questions-next")
         app.buttons["Open session"].tap()
         appears(app.navigationBars["greeting"], "the session of the card")
         Thread.sleep(forTimeInterval: 1)
@@ -176,6 +243,7 @@ final class LookTests: XCTestCase {
 
     /// An app that starts in the main chat, without the list
     private func startInMainChat() {
+        openList()
         app.buttons["Hosts"].tap()
         app.staticTexts["Start and overview"].firstMatch.tap()
         choose("mainSession", "api-refactor on desk")
@@ -261,13 +329,10 @@ final class LookTests: XCTestCase {
         XCTAssertFalse(up(), "the keyboard stays")
     }
 
-    /// All of its width on the screen, and not under the list
+    /// All of its width on the screen
     private func inSight(_ element: XCUIElement, _ what: String) {
-        let list = app.collectionViews["Sidebar"]
-        let left = list.exists && list.frame.maxX > 0 ? list.frame.maxX : 0
-        let frame = element.frame
-        XCTAssertGreaterThanOrEqual(frame.minX, left, "\(what) is cut off on the left")
-        XCTAssertLessThanOrEqual(frame.maxX, app.frame.maxX, "\(what) is cut off on the right")
+        XCTAssertGreaterThanOrEqual(element.frame.minX, 0, "\(what) is cut off on the left")
+        XCTAssertLessThanOrEqual(element.frame.maxX, app.frame.maxX, "\(what) is cut off on the right")
     }
 
     private func choose(_ picker: String, _ value: String) {
@@ -319,16 +384,9 @@ final class LookTests: XCTestCase {
         XCTAssertTrue(any("message").isHittable, "the message box")
         // Three in the first half without the open session, eleven in the second, one in neither
         let count = NSPredicate(format: "label == 'Overview, 15 wait for you'")
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: count, evaluatedWith: any("turn"))], timeout: 20), .completed, any("turn").label)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: count, evaluatedWith: any("overviewButton"))], timeout: 20), .completed, any("overviewButton").label)
         try shot("start")
-        app.swipeLeft()
-        appears(app.navigationBars["Overview"], "the overview after a swipe")
-        Thread.sleep(forTimeInterval: 1)
-        try shot("overview")
-        app.swipeRight()
-        appears(app.navigationBars["api-refactor"], "the chat after a swipe back")
-        hideKeyboard()
-        any("turn").tap()
+        any("overviewButton").tap()
         appears(app.navigationBars["Overview"], "the overview after the button")
 
         let more = any("half 2").buttons["more Waits for you"]
@@ -352,7 +410,7 @@ final class LookTests: XCTestCase {
         inSight(any("half 2"), "the second half after turning")
         try shot("overview-dark")
         try appearance("light")
-        any("turn").tap()
+        any("mainButton").tap()
         appears(app.navigationBars["api-refactor"], "the chat after the button")
         hideKeyboard()
     }

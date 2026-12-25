@@ -1,21 +1,22 @@
 import SwiftUI
 
-/// Beside the list: the two start pages, or another session
+/// The open session, or the overview
 struct DetailView: View {
+    /// Given from outside: a page that is going away keeps what it shows
+    let open: SessionID?
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
 
     var body: some View {
-        let session = app.session(window.open)
-        let onMain = window.open != nil && window.open == app.main
+        let session = app.session(open)
         Group {
-            if let session, !onMain {
-                SessionPage(session: session).id(session.id)
+            if let open {
+                PageOrReason(id: open).id(open)
             } else {
-                StartPages()
+                OverviewView()
             }
         }
-        .navigationTitle(session?.row.name ?? (onMain ? app.main?.name : nil) ?? "Overview")
+        .navigationTitle(session?.row.name ?? open?.name ?? "Overview")
         .navigationSubtitle(session?.subtitle ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { DetailBar(session: session, app: app, window: window) }
@@ -42,7 +43,7 @@ struct DetailBar: ToolbarContent {
     let window: WindowModel
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { LookMenu(window: window) }
+        HomeBar(app: app, window: window)
         if session != nil, let next = app.nextQuestion(after: window.open) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { withAnimation(.smooth) { window.nextQuestion() } } label: {
@@ -75,11 +76,17 @@ struct DetailBar: ToolbarContent {
                 .frame(width: 120)
             }
         }
-        // Always the last one, so the way there and the way back are in the same place. The other
-        // look has the way back on the left.
-        if window.look == .split, window.open != nil || app.main != nil {
+        if session != nil {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) { TurnButton(app: app, window: window) }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Files", systemImage: "folder") {
+                    withAnimation(.snappy(duration: 0.3)) {
+                        if window.showsFiles { window.closeFiles() } else { window.showsFiles = true }
+                    }
+                }
+                .tint(.primary)
+                .accessibilityIdentifier("filesButton")
+            }
         }
     }
 }
@@ -102,18 +109,43 @@ struct LookMenu: View {
     }
 }
 
-/// To the overview, with how much waits there, or back to the main session
-private struct TurnButton: View {
+/// On the left of every page: the list, the main session, the overview with how much waits
+struct HomeBar: ToolbarContent {
+    let app: AppModel
+    let window: WindowModel
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Sessions", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.3)) { window.showsList = true } }
+                .tint(.primary)
+                .accessibilityIdentifier("listButton")
+        }
+        ToolbarSpacer(.fixed, placement: .topBarLeading)
+        if let main = app.main {
+            ToolbarItem(placement: .topBarLeading) {
+                let here = window.open == main
+                Button { withAnimation(.smooth) { window.showMain() } } label: {
+                    Text(main.name).lineLimit(1).fontWeight(here ? .semibold : .regular).padding(.horizontal, 6)
+                }
+                .tint(here ? .accentColor : .primary)
+                .accessibilityAddTraits(here ? .isSelected : [])
+                .accessibilityIdentifier("mainButton")
+            }
+        }
+        ToolbarItem(placement: .topBarLeading) { OverviewButton(app: app, window: window) }
+    }
+}
+
+private struct OverviewButton: View {
     let app: AppModel
     let window: WindowModel
 
     var body: some View {
-        let toMain = window.open == nil
-        let count = toMain ? 0 : app.waitingCount(besides: window.open)
-        Button { withAnimation(.smooth) { window.turn() } } label: {
+        let here = window.overviewIsOpen
+        let count = app.waitingCount(besides: window.open)
+        Button { withAnimation(.smooth) { window.showOverview() } } label: {
             HStack(spacing: 6) {
-                Image(systemName: toMain ? "bubble.left" : "rectangle.split.2x1")
-                if toMain, let main = app.main { Text(main.name).lineLimit(1) }
+                Text("Overview").fontWeight(here ? .semibold : .regular)
                 if count > 0 {
                     Text(count, format: .number)
                         .font(.footnote.weight(.bold).monospacedDigit())
@@ -124,11 +156,12 @@ private struct TurnButton: View {
                         .contentTransition(.numericText())
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 6)
             .animation(.smooth, value: count)
         }
-        .tint(.primary)
-        .accessibilityLabel(toMain ? "Back to \(app.main?.name ?? "")" : count == 0 ? "Overview" : "Overview, \(count) wait for you")
-        .accessibilityIdentifier("turn")
+        .tint(here ? .accentColor : .primary)
+        .accessibilityLabel(count == 0 ? "Overview" : "Overview, \(count) wait for you")
+        .accessibilityAddTraits(here ? .isSelected : [])
+        .accessibilityIdentifier("overviewButton")
     }
 }

@@ -30,7 +30,7 @@ enum FileLink {
 
     /// Makes links of the files that the text names, shows or already links to
     static func added(to text: AttributedString) -> AttributedString {
-        let local = { (url: URL) in
+        let local = { (url: URL) -> URL? in
             (url.scheme == nil || url.isFileURL) && !url.path(percentEncoded: false).isEmpty ? Self.url(url.path(percentEncoded: false)) : url
         }
         var text = text.transformingAttributes(\.link) { link in

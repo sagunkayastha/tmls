@@ -38,7 +38,7 @@ private enum FileContent: @unchecked Sendable {
     private static let mostText = 2_000_000
 
     /// Takes its time: not on the main thread
-    @concurrent static func read(_ url: URL) async -> FileContent {
+    static func read(_ url: URL) async -> FileContent {
         let kind = FileKind(name: url.lastPathComponent)
         switch kind {
         case .picture:

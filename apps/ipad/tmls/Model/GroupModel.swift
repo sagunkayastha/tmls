@@ -9,6 +9,8 @@ struct GroupSettings: Codable, Equatable {
     /// The host with the folder
     var host: UUID?
     var folder = ""
+    /// Who speaks for them. Without one it is the session with the half's name
+    var main: SessionID?
 
     var isEmpty: Bool { sessions.allSatisfy(\.isWhitespace) && folder.allSatisfy(\.isWhitespace) }
 }
@@ -50,8 +52,9 @@ struct GroupLine: Identifiable {
     let title: String
     let detail: String?
     let since: Date?
-    /// Where a tap leads
+    /// The session it is about, while there is one
     let session: SessionID?
+    let group: Int
 }
 
 /// Sessions that belong together, and the files that say more about them
@@ -111,7 +114,7 @@ final class GroupModel: Identifiable {
                       detail: "\(session.summary), \(session.hostLabel)",
                       // A running session has always just said something
                       since: part == .running ? nil : session.row.quiet.map { Date.now.addingTimeInterval(-Double($0)) },
-                      session: session.id)
+                      session: session.id, group: id)
         }
         for (at, item) in (files.map { part.block(in: $0).items } ?? []).enumerated() {
             if let name = item.session, live.contains(where: { $0.row.name == name }) { continue }
@@ -119,7 +122,7 @@ final class GroupModel: Identifiable {
                 id: "file \(at)", title: item.title,
                 detail: [item.detail, item.from].compactMap(\.self).joined(separator: ", "),
                 since: item.since.flatMap { ISO8601DateFormatter().date(from: $0) },
-                session: item.session.flatMap { app.session(named: $0, near: settings.host)?.id }))
+                session: item.session.flatMap { app.session(named: $0, near: settings.host)?.id }, group: id))
         }
         // The one that waits longest is first; without a time, last
         return part == .waiting ? lines.sorted { ($0.since ?? .distantFuture) < ($1.since ?? .distantFuture) } : lines

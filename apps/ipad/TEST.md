@@ -25,7 +25,10 @@ question about the folder in the terminal first.
 
 ## Start and overview
 - [ ] Hosts > Start and overview: main session, and for each half a name, its sessions and a folder. After the next start the app is in the main session's chat; a keyboard writes there without a tap
-- [ ] A swipe, the last button in the bar and Cmd-0 each lead to the overview and back. Swiping up and down in the chat does not turn the page
+- [ ] Sliding to the right opens the list, sliding to the left the files. Both follow the finger; sliding back, or a tap on the chat, closes them. Code and tables that are too wide still scroll sideways
+- [ ] The main session's name and "Overview" with its count are at the top of every page, also upright; Cmd-1 and Cmd-2 open them, Cmd-0 changes between the two, Cmd-[ and Cmd-] open the list and the files; all are in the list that comes while Cmd is held
+- [ ] Overview: the name of a half opens its main session. A tap on a line offers "Talk to" that session, with the line in the message box and not sent, and "Talk to agent" while its session runs
+- [ ] Files: what the chat made or named, newest first, then its folder. A picture, a Markdown page, code and a PDF open in the panel; full screen; Share; a file name in a reply opens it. A large file waits for a tap
 - [ ] The two halves have the same size, side by side or, upright, one above the other; at most three lines in a part, the others behind "more"
 - [ ] A line about a session opens it. A part that is old, or has no file, says so
 - [ ] While the chat is open the button to the overview shows how much waits, and nothing moves by itself
@@ -34,7 +37,7 @@ question about the folder in the terminal first.
 - [ ] A host that was saved before this build is still there after the update
 
 ## Looks
-- [ ] The button with two squares in the bar, Cmd-1 and Cmd-3, or Hosts > Look: "List and chat" and "One question at a time". The next start has the last one
+- [ ] The button with two squares in the bar over the session list, or Hosts > Look: "List and chat" and "One question at a time". The next start has the last one
 - [ ] Back in "List and chat": the same session, the same place, the text in the message box still there
 - [ ] One question at a time: the whole command stands on the card. After an answer the next card comes, and takes a tap only after a moment
 - [ ] Later puts the card at the end; Open session opens its chat; the tiles under the card unfold

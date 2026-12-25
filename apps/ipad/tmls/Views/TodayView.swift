@@ -57,7 +57,23 @@ private struct HalfView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(group.name).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    if let main = app.main(of: group) {
+                        Button { withAnimation(.smooth) { window.open = main } } label: {
+                            HStack(spacing: 6) {
+                                Text(group.name).font(.title2.weight(.semibold))
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect()
+                        .accessibilityHint("Opens \(main.name)")
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("heading \(group.id + 1)")
+                    } else {
+                        Text(group.name).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    }
                     if let problem = group.problem {
                         Text(problem + (group.files == nil ? "" : " What its files said last is still here."))
                             .font(.footnote)
@@ -147,18 +163,31 @@ struct LineView: View {
     let line: GroupLine
     /// Everything is shown whole
     let open: Bool
-    @State private var whole = false
+    @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
 
     var body: some View {
-        if let session = line.session {
-            Button { withAnimation(.smooth) { window.open = session } } label: { content.contentShape(.rect) }
+        let speaker = app.main(of: app.groups[line.group]) ?? app.main
+        let agent = line.session.flatMap { $0 != speaker && app.session($0) != nil ? $0 : nil }
+        if speaker == nil, agent == nil {
+            content
+        } else {
+            Menu {
+                // Two lines cut off what stands here whole
+                Section(line.title) {
+                    if let speaker {
+                        Button("Talk to \(speaker.name)", systemImage: "bubble.left") {
+                            withAnimation(.smooth) { window.talk(to: speaker, about: line.title) }
+                        }
+                    }
+                    if let agent {
+                        Button("Talk to agent", systemImage: "person.bubble") { withAnimation(.smooth) { window.open = agent } }
+                    }
+                }
+            } label: { content.contentShape(.rect) }
                 .buttonStyle(.plain)
                 .hoverEffect()
-        } else {
-            // There is nowhere to go: a tap shows what two lines cut off
-            Button { withAnimation(.smooth) { whole.toggle() } } label: { content.contentShape(.rect) }
-                .buttonStyle(.plain)
+                .accessibilityIdentifier("line \(line.title)")
         }
     }
 
@@ -175,7 +204,7 @@ struct LineView: View {
                     Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            .lineLimit(open || whole ? nil : 2)
+            .lineLimit(open ? nil : 2)
             .multilineTextAlignment(.leading)
         }
         .frame(minHeight: 40)

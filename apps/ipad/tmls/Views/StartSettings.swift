@@ -17,11 +17,18 @@ struct StartSettings: View {
                 }
                 .accessibilityIdentifier("mainSession")
             } footer: {
-                Text("The app opens in its chat. The overview is one swipe further.")
+                Text("The app opens in its chat, and a button with its name leads there from every page.")
             }
             ForEach(groups.indices, id: \.self) { at in
                 Section {
                     field("Name", "optional", $groups[at].name, at)
+                    Picker("Main session", selection: $groups[at].main) {
+                        Text("By its name").tag(SessionID?.none)
+                        ForEach(choices, id: \.self) { id in
+                            Text("\(id.name) on \(app.host(id.host)?.label ?? "a removed host")").tag(SessionID?.some(id))
+                        }
+                    }
+                    .accessibilityIdentifier("Main \(at + 1)")
                     field("Sessions", "names, * for anything", $groups[at].sessions, at)
                     Picker("Host of the folder", selection: $groups[at].host) {
                         Text("None").tag(UUID?.none)
@@ -58,7 +65,7 @@ struct StartSettings: View {
     /// Those that run now, and the chosen one even if it does not
     private var choices: [SessionID] {
         let running = app.sessions.map(\.id)
-        return running + [app.main].compactMap(\.self).filter { !running.contains($0) }
+        return running + Set([app.main] + app.groups.map(\.settings.main)).compactMap(\.self).filter { !running.contains($0) }
     }
 
     private func field(_ name: String, _ hint: String, _ text: Binding<String>, _ at: Int) -> some View {

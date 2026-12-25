@@ -55,7 +55,7 @@ serve() {
 }
 # on NAME SESSION COMMAND
 on() {
-  env -u TMUX TMUX_TMPDIR="$d/$1/tmux" HOME="$d/$1/home" tmux -u -f /dev/null new-session -d -s "$2" -x 90 -y 30 "$3"
+  env -u TMUX TMUX_TMPDIR="$d/$1/tmux" HOME="$d/$1/home" tmux -u -f /dev/null new-session -d -s "$2" -c "$d/$1/home" -x 90 -y 30 "$3"
 }
 claude() { on "$1" "$2" "exec python3 '$fake' $2 $3"; }
 
@@ -86,6 +86,18 @@ more='The first sorts by year and puts the unread ones last, the second keeps th
 half side waiting "$now" "$(for i in 0 1 2 3 4 5 6 7 8 9; do [ $i = 0 ] || printf ', '
   printf '{"title": "%s use %s", "detail": "%s", "from": "book-shelf", "since": "2026-01-0%sT03:04:05-07:00"}' "$long" $i "$more" $((i + 1 > 9 ? 9 : i + 1)); done)"
 half side results "2026-01-02T03:04:05-07:00" '{"title": "Reading list", "detail": "Sorted by year"}'
+# The files it names, in the folder it is in: a page, a drawing, code
+( cd "$d/desk/home"
+  printf '# Payments\n\nA table of their own, in **two steps**:\n\n1. Move the columns, see `014_payments.sql`\n2. Change the two queries\n' > plan.md
+  printf -- '-- One row for each payment\ncreate table payments (\n  order_id bigint references orders(id),\n  note text default '"'none'"'\n);\n' > 014_payments.sql
+  python3 - <<'C'
+import struct, zlib
+w, h = 640, 400
+rows = b"".join(b"\0" + b"".join(bytes((70, 130, 200)) if (x // 80) % 2 and h - y < 60 + x // 2 else b"\xf4\xf4\xf6" for x in range(w)) for y in range(h))
+part = lambda name, data: struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+open("chart.png", "wb").write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
+C
+)
 claude desk api-refactor ask
 claude desk search-index work
 on desk demo "sh $d/demo.sh"
