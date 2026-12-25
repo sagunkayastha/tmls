@@ -194,6 +194,8 @@ private struct Sample: View {
 
     var body: some View {
         MarkdownView(blocks: Self.blocks)
+            // A form gives its rows a font of a fixed size
+            .font(.body)
             .environment(\.codeType, code)
             .dynamicTypeSize(chat)
             .padding(14)

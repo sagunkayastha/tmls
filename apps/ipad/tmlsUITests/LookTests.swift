@@ -309,6 +309,7 @@ final class LookTests: XCTestCase {
         try shot("new-session-open")
         openList()
         app.buttons["All"].firstMatch.tap()
+        appears(any("session fresh"), "the new session in the list", within: 30)
         any("session fresh").press(forDuration: 1.2)
         app.buttons["End Session…"].firstMatch.tap()
         appears(app.alerts.firstMatch, "the question before the end")

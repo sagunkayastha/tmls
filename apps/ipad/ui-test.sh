@@ -159,6 +159,12 @@ kill -INT $video && wait $video || true
 if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"
+  # What the hosts really hold, to tell a fault of the app from one of the list
+  for h in desk laptop; do
+    echo "== $h"
+    TMUX_TMPDIR=$d/$h/tmux tmux list-panes -a -F '#{session_name} #{session_created} #{pane_current_command} #{pane_dead}' || true
+  done >"$d/shots/hosts.txt" 2>&1
+  { date +%s; ps -A -o pid,ppid,etime,stat,args | grep -E "[w]atch|[t]mux|[p]ython3 -|sshd:" | cut -c1-150; echo; tail -80 "$d/sshd.log"; } >>"$d/shots/hosts.txt" 2>&1 || true
   exit 1
 fi
 grep -q "Executed 1 test, with 0 failures" "$d/test.log" || { echo "not exactly one test"; cp "$d/test.log" "$d/shots/"; exit 1; }
