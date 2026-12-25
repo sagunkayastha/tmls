@@ -16,20 +16,21 @@ struct ChatPane: View {
     /// Wide enough to read, on any width
     static let width: CGFloat = 700
     private static let writingID = "writing"
-    /// The user has scrolled up: the chat does not pull them back to its end
-    @State private var away = false
+    /// The user has scrolled up: the chat does not pull them back to its end. The place does not
+    /// tell: it is an earlier block also when a question covers the last one.
+    private var away: Bool { window.scrolledUp.contains(session.id) }
 
     var body: some View {
         ScrollViewReader { reader in
             chat
             // The iPad turns, a panel or a question opens: who was at the end stays there
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.containerSize.width, $0.containerSize.height, $0.contentInsets.bottom] } action: { _, _ in
-                guard !away, let last = session.writing.isEmpty ? session.chat.last?.id : Self.writingID else { return }
-                reader.scrollTo(last, anchor: .bottom)
-            }
-            .onAppear {
-                // Back in a chat that was left further up
-                if let left = place.wrappedValue, let last = session.chat.last?.id { away = left != last && left != Self.writingID }
+                Task {
+                    // The blocks get their new sizes first
+                    try? await Task.sleep(for: .milliseconds(60))
+                    guard !away, let last = session.writing.isEmpty ? session.chat.last?.id : Self.writingID else { return }
+                    reader.scrollTo(last, anchor: .bottom)
+                }
             }
             .onChange(of: session.writing) {
                 // The place is still the same block, which has grown out of sight
@@ -88,7 +89,7 @@ struct ChatPane: View {
             // Only what fingers and the pointer did, not the chat's own scrolling
             guard new == .idle, old == .interacting || old == .decelerating else { return }
             let seen = context.geometry
-            away = seen.visibleRect.maxY < seen.contentSize.height - 60
+            if seen.visibleRect.maxY < seen.contentSize.height - 60 { window.scrolledUp.insert(session.id) } else { window.scrolledUp.remove(session.id) }
         }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 10) {
