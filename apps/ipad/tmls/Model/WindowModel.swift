@@ -7,6 +7,19 @@ import SwiftUI
 final class WindowModel {
     enum Pane: String, CaseIterable { case chat, terminal }
 
+    /// Which sessions the list and the board show
+    enum Tab: CaseIterable {
+        case main, all, waiting
+
+        var title: String {
+            switch self {
+            case .main: "Main"
+            case .all: "All"
+            case .waiting: "Waiting"
+            }
+        }
+    }
+
     /// How the same sessions are shown
     enum Look: String, CaseIterable {
         case split, questions
@@ -30,6 +43,12 @@ final class WindowModel {
     var open: SessionID? { didSet { if open != oldValue { opened() } } }
     /// The overview over the cards of the other look; in the first look nothing open is the overview
     private(set) var overviewOnTop = false
+    /// The board instead of the two halves; the app starts with the last choice
+    var showsBoard = UserDefaults.standard.bool(forKey: "board") {
+        didSet { UserDefaults.standard.set(showsBoard, forKey: "board") }
+    }
+    /// What the user chose over the list or the board, until the app ends
+    var chosenTab: Tab?
     /// The panels at the sides
     var showsList = false
     var showsFiles = false
@@ -67,6 +86,21 @@ final class WindowModel {
         // The files are the session's
         (stops, showsList) = ([], false)
         if open == nil { closeFiles() } else { overviewOnTop = false }
+    }
+
+    // MARK: tabs
+
+    /// The main sessions first, once there are any
+    var tab: Tab { chosenTab ?? (app.groups.contains { app.main(of: $0) != nil } ? .main : .all) }
+
+    func sessions(in tab: Tab) -> [SessionModel] {
+        switch tab {
+        case .main:
+            var known = Set<SessionID>()
+            return app.groups.compactMap { app.main(of: $0) }.filter { known.insert($0).inserted }.compactMap { app.session($0) }
+        case .all: return app.sessions
+        case .waiting: return app.waiting
+        }
     }
 
     // MARK: files

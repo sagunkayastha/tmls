@@ -64,6 +64,7 @@ final class LookTests: XCTestCase {
     private func openSession(_ name: String) {
         let row = any("session \(name)")
         openList()
+        app.buttons["All"].firstMatch.tap()
         appears(row, name)
         row.tap()
         // The rows move when a host comes back, also between finding one and the tap
@@ -156,6 +157,11 @@ final class LookTests: XCTestCase {
 
         // The list from the left, and back
         slide(from: 0.3, to: 0.75)
+        XCTAssertTrue(any("session api-refactor").isHittable, "the main session")
+        XCTAssertFalse(any("session search-index").exists, "Main has more than the main sessions")
+        try shot("list-main")
+        app.buttons["All"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(any("session search-index").isHittable, "no list after the slide")
         try shot("list")
         slide(from: 0.6, to: 0.15)
@@ -192,6 +198,12 @@ final class LookTests: XCTestCase {
         inSight(any("half 2"), "the second half")
         Thread.sleep(forTimeInterval: 1)
         try shot("overview")
+        app.buttons["Board"].firstMatch.tap()
+        appears(any("oldest question"), "the oldest question")
+        appears(any("board notes-cli"), "a card")
+        Thread.sleep(forTimeInterval: 1)
+        try shot("board")
+        any("overviewOrBoard").buttons["Overview"].tap()
         // A line leads to its agent or, with its title written but not sent, to the main session
         any("line greeting").tap()
         appears(app.buttons["Talk to agent"], "the choices of a line")

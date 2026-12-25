@@ -54,13 +54,13 @@ struct SessionList: View {
                             }
                         }
                     } header: {
-                        HStack {
+                        if let state { HStack {
                             // Orange letters are too pale to read: the marks in the rows have the colour
                             Text(state.words).fontWeight(state == .waiting ? .semibold : nil)
                             Spacer()
                             Text(found.count, format: .number).contentTransition(.numericText())
                         }
-                        .foregroundStyle(state == .waiting ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(state == .waiting ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)) }
                     }
                 }
             }
@@ -71,6 +71,10 @@ struct SessionList: View {
         .onHover { hold.hover($0) }
         .onChange(of: hold.holds) { _, holds in held = holds ? current : nil }
         .refreshable { app.refresh() }
+        .overlay { if rows.sections.allSatisfy(\.sessions.isEmpty), rows.problems.isEmpty { EmptyTab(tab: window.tab) } }
+        .safeAreaBar(edge: .top) { TabPicker().padding(.horizontal, 16).padding(.bottom, 6) }
+        // Another tab is meant to change the rows, also under the finger that chose it
+        .onChange(of: window.tab) { if held != nil { held = current } }
         .navigationTitle("Sessions")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
@@ -86,10 +90,10 @@ struct SessionList: View {
     }
 
     private var current: ListRows {
-        let sessions = app.sessions
+        let sessions = window.sessions(in: window.tab)
         return ListRows(
             problems: app.hosts.filter { $0.problem != nil }.map(\.id),
-            sections: SessionState.sections.map { state in
+            sections: window.tab == .main ? [ListRows.Section(id: nil, sessions: sessions.map(\.id))] : SessionState.sections.map { state in
                 ListRows.Section(id: state, sessions: sessions.filter { $0.row.state == state }.map(\.id))
             }
         )
@@ -99,7 +103,8 @@ struct SessionList: View {
 /// Which rows the list has, and in which order
 private struct ListRows: Equatable {
     struct Section: Identifiable, Equatable {
-        let id: SessionState
+        /// None: the main sessions, in their own order
+        let id: SessionState?
         let sessions: [SessionID]
     }
 

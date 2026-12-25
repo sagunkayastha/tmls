@@ -13,7 +13,7 @@ struct DetailView: View {
             if let open {
                 PageOrReason(id: open).id(open)
             } else {
-                OverviewView()
+                OverviewPage()
             }
         }
         .navigationTitle(session?.row.name ?? open?.name ?? "Overview")
