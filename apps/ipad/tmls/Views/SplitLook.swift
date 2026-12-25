@@ -9,7 +9,7 @@ struct SplitLook: View {
     }
 }
 
-/// All sessions, in the panel on the left. A tap opens one and closes the list.
+/// All sessions, in the panel on the left. A tap opens one.
 struct SessionList: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
@@ -81,7 +81,7 @@ struct SessionList: View {
 
     private func choose(_ id: SessionID) {
         window.open = id
-        window.showsList = false
+        window.leaveList()
     }
 
     private var current: ListRows {

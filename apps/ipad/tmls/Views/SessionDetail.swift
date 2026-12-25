@@ -116,7 +116,7 @@ struct HomeBar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("Sessions", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.3)) { window.showsList = true } }
+            Button("Sessions", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.3)) { window.showsList.toggle() } }
                 .tint(.primary)
                 .accessibilityIdentifier("listButton")
         }

@@ -51,6 +51,8 @@ final class WindowModel {
     var chosenTab: Tab?
     /// The panels at the sides
     var showsList = false
+    /// The panels stand beside the chat, not over it
+    @ObservationIgnored var columns = false
     var showsFiles = false
     var filesFill = false
     /// What is open in the files panel, on top of its list
@@ -86,7 +88,8 @@ final class WindowModel {
     private func opened() {
         app.setFront(open)
         // The files are the session's
-        (stops, showsList) = ([], false)
+        stops = []
+        leaveList()
         if open == nil { closeFiles() } else { overviewOnTop = false }
     }
 
@@ -120,8 +123,12 @@ final class WindowModel {
     func openFile(_ path: String, of session: SessionID? = nil) {
         if let session { open = session }
         stops = [.named(path)]
-        (showsFiles, showsList) = (true, false)
+        showsFiles = true
+        leaveList()
     }
+
+    /// Over the chat the list goes when something is chosen; beside it, it stays
+    func leaveList() { if !columns { showsList = false } }
 
     func closeFiles() { (showsFiles, filesFill) = (false, false) }
 
@@ -142,7 +149,7 @@ final class WindowModel {
             overviewOnTop = false
         }
         look = new
-        showsList = false
+        leaveList()
         UserDefaults.standard.set(new.rawValue, forKey: "look")
     }
 
@@ -175,12 +182,13 @@ final class WindowModel {
 
     func showMain() {
         open = app.main
-        showsList = false
+        leaveList()
     }
 
     func showOverview() {
         open = nil
-        (overviewOnTop, showsList) = (look == .questions, false)
+        overviewOnTop = look == .questions
+        leaveList()
     }
 
     /// To a session with something to talk about in its message box. What was there stays.

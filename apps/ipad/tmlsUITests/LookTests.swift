@@ -170,6 +170,25 @@ final class LookTests: XCTestCase {
         XCTAssertTrue(onScreen(any("session search-index")), "no list after the slide")
         XCTAssertTrue(onScreen(any("machine desk")) && onScreen(any("machine laptop")), "a heading for each computer")
         try shot("list")
+        // The chat stands beside it and can be used
+        let edge = any("tabs").frame.maxX
+        XCTAssertGreaterThanOrEqual(command.frame.minX, edge, "the list lies over the question")
+        XCTAssertTrue(command.isHittable && approve.isHittable, "the chat cannot be used beside the list")
+        let line = text("All 12 tests")
+        let before = line.frame.minY
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.25))
+            .press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.4)))
+        Thread.sleep(forTimeInterval: 0.2)
+        print("chat beside the list moved from \(before) to \(line.frame.minY)")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.2)).tap()
+        any("session greeting").tap()
+        appears(app.navigationBars["greeting"], "another session beside the list")
+        hideKeyboard()
+        XCTAssertTrue(onScreen(any("session api-refactor")), "the list closed by itself")
+        try shot("list-stays")
+        any("session api-refactor").tap()
+        appears(command, "the command again")
+        hideKeyboard()
         slide(from: 0.6, to: 0.15)
         XCTAssertFalse(onScreen(any("session search-index")), "the list stays after the slide back")
 
