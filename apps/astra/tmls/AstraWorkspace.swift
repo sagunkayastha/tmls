@@ -69,7 +69,7 @@ struct AstraWorkspace: View {
                             Button {
                                 if option == .focus { focusSelection = window.open }
                                 layout = option.rawValue
-                                window.columns = .automatic
+                                window.columns = .all
                                 window.compactColumn = .detail
                             } label: {
                                 Label(option.rawValue, systemImage: look == option ? "checkmark" : option.symbol)

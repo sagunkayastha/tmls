@@ -63,6 +63,7 @@ struct RootView: View {
     init(app: AppModel, start: SessionID?) {
         self.app = app
         let window = WindowModel(app: app)
+        window.columns = .all
         window.open = start
         _window = State(initialValue: window)
     }

@@ -79,9 +79,6 @@ jobs:
       - run: command -v tmux || brew install -q tmux
       - run: cargo rustc --locked --release -p mobile-core --lib --crate-type staticlib --target aarch64-apple-ios-sim
       - run: apps/astra/ui-test.sh
-      - name: server log on failure
-        if: failure()
-        run: tail -30 /tmp/astra-ui/sshd.log; for h in desk laptop; do TMUX_TMPDIR=/tmp/astra-ui/$h/tmux tmux ls; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -92,6 +92,7 @@ struct AstraRail: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
         .listRowBackground(RoundedRectangle(cornerRadius: 16)
             .fill(window.open == session.id ? Color.indigo.opacity(0.16) : Color.clear))
         .accessibilityIdentifier("session \(session.row.name)")
@@ -360,9 +361,13 @@ extension View {
             if down && snapshot.wrappedValue == nil { snapshot.wrappedValue = rendered }
             hold.touch(down)
         })
-        .onHover { inside in
-            if inside && snapshot.wrappedValue == nil { snapshot.wrappedValue = rendered }
-            hold.hover(inside)
+        .onContinuousHover { phase in
+            // An idle pointer must not freeze an empty list through the first connection.
+            if case .active = phase {
+                if snapshot.wrappedValue == nil { snapshot.wrappedValue = rendered }
+                hold.hover(true)
+                hold.hover(false)
+            }
         }
         .onChange(of: hold.holds) { _, active in
             if !active { snapshot.wrappedValue = nil }

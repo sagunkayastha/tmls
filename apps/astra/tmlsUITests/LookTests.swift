@@ -8,6 +8,14 @@ final class LookTests: XCTestCase {
     private lazy var folder = URL(filePath: environment["TMLS_FOLDER"] ?? "/tmp/astra-ui")
     private let app = XCUIApplication()
     private var shots = 0
+    private var finishedTrust = false
+
+    override func tearDown() async throws {
+        guard finishedTrust, (testRun?.failureCount ?? 0) > 0,
+              !app.alerts.firstMatch.exists, !app.staticTexts["publicKey"].exists else { return }
+        try XCUIScreen.main.screenshot().pngRepresentation
+            .write(to: folder.appending(path: "shots/failed.png"))
+    }
 
     private func shot(_ name: String) throws {
         guard ["today", "transcript", "Board", "Focus", "question", "question-dark"].contains(name) else { return }
@@ -60,7 +68,7 @@ final class LookTests: XCTestCase {
 
     private func openSession(_ name: String) {
         let row = any("session \(name)")
-        appears(row, name)
+        appears(row, "open sidebar row \(name)")
         row.tap()
         appears(app.navigationBars[name], "\(name) open")
     }
@@ -102,8 +110,13 @@ final class LookTests: XCTestCase {
         appears(text(environment["TMLS_LAPTOP"]!), "the question about laptop")
         trust.tap()
 
-        for name in ["api-refactor", "search-index", "demo", "greeting", "notes-cli", "web-page"] {
-            appears(any("session \(name)"), name)
+        waitUntilGone(trust)
+        finishedTrust = true
+        appears(any("today"), "Inbox sidebar")
+        appears(any("session api-refactor"), "first session on desk", within: 45)
+        appears(any("session greeting"), "first session on laptop", within: 45)
+        for name in ["search-index", "demo", "notes-cli", "web-page"] {
+            appears(any("session \(name)"), "sidebar row \(name)")
         }
         appears(text("Choose a date format for the invoices"), "the day from the host's files")
         XCTAssertTrue(text("nightly copy").exists && text("weather-map").exists, "failed and results")

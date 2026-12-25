@@ -30,9 +30,11 @@ C
 }
 # on NAME SESSION COMMAND
 on() {
-  env -u TMUX TMUX_TMPDIR="$d/$1/tmux" HOME="$d/$1/home" tmux -u -f /dev/null new-session -d -s "$2" -x 90 -y 30 "$3"
+  local host=$1 session=$2
+  shift 2
+  env -u TMUX TMUX_TMPDIR="$d/$host/tmux" HOME="$d/$host/home" tmux -u -f /dev/null new-session -d -s "$session" -x 90 -y 30 "$@"
 }
-claude() { on "$1" "$2" "exec python3 '$fake' $2 $3"; }
+claude() { on "$1" "$2" "$(command -v python3)" "$fake" "$2" "$3"; }
 
 host desk 2222
 desk=$!
@@ -55,7 +57,7 @@ block machine "2026-01-02T03:04:05-07:00" '{"services_down": [], "timers": [{"na
 block night "$now" '{"jobs": [{"name": "weather-map", "verdict": "done", "result": ["The map is ready, 4 pictures"]}]}'
 claude desk api-refactor ask
 claude desk search-index work
-on desk demo "sh $d/demo.sh"
+on desk demo sh "$d/demo.sh"
 claude laptop greeting edit
 claude laptop notes-cli idle
 claude laptop web-page menu
@@ -80,6 +82,14 @@ echo "built after $SECONDS s"
 # Not during the build: together they took four times as long
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
+# Check each synthetic session before the test instead of after the EXIT trap.
+for h in desk laptop; do
+  if [ "$h" = desk ]; then names="api-refactor search-index demo"; else names="greeting notes-cli web-page"; fi
+  for session in $names; do
+    TMUX_TMPDIR="$d/$h/tmux" tmux has-session -t "=$session" || { echo "Missing fixture: $session"; exit 1; }
+  done
+  echo "Three fixtures live on $h"
+done
 (
   while [ ! -e "$d/tour" ]; do sleep 0.2; done
   xcrun simctl io "$name" recordVideo --codec h264 "$d/shots/tour.mp4" >"$d/video.log" 2>&1 &
