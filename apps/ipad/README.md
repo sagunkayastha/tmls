@@ -21,9 +21,8 @@ a question with options to pick from, is answered in the terminal. So are Codex 
 ## Build
 
 A push to the `ipad` branch runs `.github/workflows/ipad.yml`: the tests against a real sshd and tmux on
-Linux and macOS, the unsigned `tmls.ipa` as an artifact, and `ui-test.sh`, which runs the real app in an iPad simulator against two
-throwaway hosts with made-up sessions. Its four parts run side by side; `[only Saved]` in the commit text runs one
-of them again after a fix.
+Linux, the unsigned `tmls.ipa` as an artifact, and `ui-test.sh`, which runs the real app in an iPad simulator against two
+throwaway hosts with made-up sessions: a short look by default, `[full]` in the commit text for all of it.
 
 On Linux: `cargo test -p mobile-core` needs `/usr/sbin/sshd`, `ssh-keygen`, `pgrep` and `tmux`, and a user other than root.
 

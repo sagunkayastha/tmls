@@ -1,8 +1,8 @@
 # iPad app: Linux tests, an unsigned .ipa, and the app in the iPad simulator.
 # Uses no secrets; the token can only read.
-# The simulator test has four parts, side by side. After a fix in one of them, "[only Saved]" (or
-# Start, Question, Terminal) in the commit text runs that part and the .ipa alone. Such a run is no
-# full check: before a build is handed over, a push without it runs everything.
+# A push runs the core's tests, the .ipa and one short look in the simulator (Smoke). In the commit
+# text, "[full]" adds the core on a Mac and the four long parts, "[only Saved]" (or Start, Question,
+# Terminal) runs that part instead of Smoke.
 name: ipad
 on:
   push:
@@ -18,7 +18,6 @@ env:
   IPHONEOS_DEPLOYMENT_TARGET: "26.0"
 jobs:
   linux:
-    if: "!contains(github.event.head_commit.message, '[only ')"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -39,7 +38,7 @@ jobs:
         run: git diff --exit-code --stat
 
   mac-host:
-    if: "!contains(github.event.head_commit.message, '[only ')"
+    if: contains(github.event.head_commit.message, '[full]')
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
@@ -110,7 +109,8 @@ jobs:
           contains(github.event.head_commit.message, '[only Question]') && '["Question"]' ||
           contains(github.event.head_commit.message, '[only Saved]') && '["Saved"]' ||
           contains(github.event.head_commit.message, '[only Terminal]') && '["Terminal"]' ||
-          '["Start", "Question", "Saved", "Terminal"]') }}
+          contains(github.event.head_commit.message, '[full]') && '["Smoke", "Start", "Question", "Saved", "Terminal"]' ||
+          '["Smoke"]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:

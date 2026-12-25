@@ -127,6 +127,35 @@ final class LookTests: XCTestCase {
         continueAfterFailure = true
     }
 
+    /// The short look at every build: it opens in the chat, the question card is whole with and
+    /// without the list, the overview is whole in both directions
+    func testSmoke() throws {
+        try connect("smoke")
+        startInMainChat()
+        let command = any("dialogText")
+        appears(command, "the command")
+        inSight(command, "the command")
+        inSight(app.buttons["Approve"], "the answers")
+        try shot("chat")
+        app.buttons["Show Sidebar"].tap()
+        appears(any("session api-refactor"), "the list")
+        Thread.sleep(forTimeInterval: 1)
+        inSight(command, "the command beside the open list")
+        inSight(app.buttons["Approve"], "the answers beside the open list")
+        try shot("chat-list")
+        app.buttons["Hide Sidebar"].tap()
+        any("turn").tap()
+        appears(app.navigationBars["Overview"], "the overview")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        inSight(any("half 1"), "the first half upright")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        inSight(any("half 1"), "the first half")
+        inSight(any("half 2"), "the second half")
+        try shot("overview")
+    }
+
     /// An app that starts in the main chat, without the list
     private func startInMainChat() {
         app.buttons["Hosts"].tap()
