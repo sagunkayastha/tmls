@@ -383,8 +383,8 @@ final class LookTests: XCTestCase {
         let before = sample.frame.height
         // Up first: a slider under the edge of the sheet would be pulled beside the sheet, which closes it
         app.swipeUp()
-        any("chatSize").adjust(toNormalizedSliderPosition: 1)
-        any("codeSize").adjust(toNormalizedSliderPosition: 1)
+        // One drag may end short of it
+        for slider in ["chatSize", "codeSize", "chatSize", "codeSize"] { any(slider).adjust(toNormalizedSliderPosition: 1) }
         try shot("look-sliders")
         app.swipeDown()
         Thread.sleep(forTimeInterval: 1)
@@ -441,7 +441,7 @@ final class LookTests: XCTestCase {
         appears(app.navigationBars["api-refactor"], "the main session")
         hideKeyboard()
         // The simulator may say late that it has a real keyboard, and then shows its own
-        if !any("dialogText").waitForExistence(timeout: 10) { hideKeyboard() }
+        for _ in 0..<3 where !any("dialogText").waitForExistence(timeout: 10) { hideKeyboard() }
     }
 
     /// A question, its whole command, a message that waits, the answer
