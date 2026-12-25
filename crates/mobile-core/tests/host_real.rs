@@ -145,6 +145,14 @@ fn sends_a_message_and_follows_the_chat() {
     });
     assert_eq!((last[4].kind, last[4].text.as_str()), (ChatKind::User, text));
 
+    // Words that stand in the box stay there, alone
+    let type_in = |keys: &[&str]| ok(host.tmux().args(["send-keys", "-t", "=notes:"]).args(keys));
+    eventually("the box", || host.screen("notes").contains("Noted.\n"));
+    type_in(&["-l", "half a thought"]);
+    eventually("the draft", || host.screen("notes").contains("❯ half a thought"));
+    assert_eq!(now(link.send("notes".into(), row.pane.clone(), "More".into())), Err(ActError::Draft { held: "half a thought".into() }));
+    assert!(host.screen("notes").contains("❯ half a thought") && !host.screen("notes").contains("More"));
+
     // A shell takes no messages, whatever it is asked
     assert_eq!(now(link.send("work".into(), None, "echo no".into())), Err(ActError::NoMessageBox));
     assert!(!host.screen("work").contains("no"));
@@ -390,7 +398,7 @@ fn a_session_elsewhere_is_like_the_others() {
     eventually("the box", || screen().contains("Noted.\n"));
     far(&["send-keys", "-t", "=Boss:", "-l", "half a thought"]);
     eventually("the draft", || screen().contains("❯ half a thought"));
-    assert_eq!(now(link.send("Boss".into(), row.pane.clone(), "More".into())), Err(ActError::Draft));
+    assert_eq!(now(link.send("Boss".into(), row.pane.clone(), "More".into())), Err(ActError::Draft { held: "half a thought".into() }));
     assert!(screen().contains("❯ half a thought") && !screen().contains("More"));
     let path = now(link.put_file("Boss".into(), "Ü.png".into(), vec![7; 9])).unwrap();
     assert!(path.contains("/far/") && std::fs::read(&path).unwrap() == [7; 9], "{path}");

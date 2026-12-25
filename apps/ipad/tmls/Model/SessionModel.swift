@@ -10,7 +10,8 @@ struct SessionID: Codable, Hashable {
 struct Outgoing: Identifiable, Equatable {
     enum State: Equatable { case queued, sending, sent, failed(String) }
     /// It waits only because words stand in the box, which the terminal shows
-    var meetsDraft: Bool { state == .failed(ActError.Draft.words) }
+    var meetsDraft: Bool { if case let .failed(why) = state { why.hasPrefix(Self.draft) } else { false } }
+    static let draft = "A draft is in its box"
     let id = UUID()
     let text: String
     /// The conversation it was written for
@@ -459,7 +460,7 @@ extension ActError {
         case .NoMessageBox: "Its message box is not on the screen. Use the terminal."
         case .BadInput: "This cannot be sent."
         case .NotThere: "The host has no such file now."
-        case .Draft: "A draft is in its box"
+        case let .Draft(held): "\(Outgoing.draft): \"\(held)\". Send or clear it there first."
         case .Elsewhere: "This session runs on another computer; its files cannot be opened here yet."
         }
     }

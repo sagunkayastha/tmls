@@ -288,6 +288,13 @@ final class LookTests: XCTestCase {
         try shot("new-session")
         any("anotherFolder").tap()
         appears(any("inside projects"), "a folder in the home folder")
+        let search = app.searchFields["Folder in here"]
+        search.tap()
+        search.typeText("nothing like it")
+        XCTAssertTrue(any("inside projects").waitForNonExistence(timeout: 5), "the search leaves everything")
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15) + "PROJ")
+        appears(any("inside projects"), "the folder that was looked for")
+        try shot("folder-search")
         any("inside projects").tap()
         appears(app.navigationBars["projects"], "the folder")
         Thread.sleep(forTimeInterval: 1)
@@ -373,8 +380,12 @@ final class LookTests: XCTestCase {
         any("theme clay").tap()
         let sample = any("sample")
         let before = sample.frame.height
+        // Up first: a slider under the edge of the sheet would be pulled beside the sheet, which closes it
+        app.swipeUp()
         any("chatSize").adjust(toNormalizedSliderPosition: 1)
         any("codeSize").adjust(toNormalizedSliderPosition: 1)
+        try shot("look-sliders")
+        app.swipeDown()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertGreaterThan(sample.frame.height, before * 1.3, "the sample does not grow")
         try shot("look-sizes")
@@ -396,6 +407,7 @@ final class LookTests: XCTestCase {
         try shot("chat-without-steps")
         // The iPad's own size on top of nothing
         openSettings("Look")
+        app.swipeUp()
         any("chatSize").adjust(toNormalizedSliderPosition: 0.34)
         any("codeSize").adjust(toNormalizedSliderPosition: 0.34)
         app.buttons["Done"].firstMatch.tap()

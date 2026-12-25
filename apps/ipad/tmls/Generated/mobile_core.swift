@@ -911,7 +911,8 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func refresh() 
     
     /**
-     * Types a message into Claude's message box and sends it. Not while it asks something.
+     * Types a message into Claude's message box and sends it. Not while it asks something, and not
+     * after words that stand there already.
      */
     func send(name: String, pane: String?, text: String) async throws 
     
@@ -1259,7 +1260,8 @@ open func refresh()  {try! rustCall() {
 }
     
     /**
-     * Types a message into Claude's message box and sends it. Not while it asks something.
+     * Types a message into Claude's message box and sends it. Not while it asks something, and not
+     * after words that stand there already.
      */
 open func send(name: String, pane: String?, text: String)async throws   {
     return
@@ -3480,9 +3482,10 @@ enum ActError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case NotThere
     /**
-     * Words that were not sent stand in its message box
+     * Nothing was typed: words that were not sent stand in its message box
      */
-    case Draft
+    case Draft(held: String
+    )
     /**
      * Not for a session that runs on another computer than the host
      */
@@ -3528,7 +3531,9 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
         case 6: return .NoMessageBox
         case 7: return .BadInput
         case 8: return .NotThere
-        case 9: return .Draft
+        case 9: return .Draft(
+            held: try FfiConverterString.read(from: &buf)
+            )
         case 10: return .Elsewhere
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -3576,9 +3581,10 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(8))
         
         
-        case .Draft:
+        case let .Draft(held):
             writeInt(&buf, Int32(9))
-        
+            FfiConverterString.write(held, into: &buf)
+            
         
         case .Elsewhere:
             writeInt(&buf, Int32(10))
@@ -4895,7 +4901,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_method_hostlink_refresh() != 9180) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mobile_core_checksum_method_hostlink_send() != 45486) {
+    if (uniffi_mobile_core_checksum_method_hostlink_send() != 14894) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_session_files() != 48449) {

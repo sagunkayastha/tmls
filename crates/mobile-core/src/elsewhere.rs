@@ -201,50 +201,6 @@ impl Elsewhere {
     }
 }
 
-/// Whether words stand in Claude's message box, on a screen printed with its colours. What is only
-/// drawn there, dimmed or inverse, are Claude's own hints and its cursor.
-pub(crate) fn has_draft(screen: &str) -> bool {
-    let lines: Vec<(String, String)> = screen.lines().map(|line| (plain(line, false), plain(line, true))).collect();
-    let edges: Vec<usize> = lines.iter().enumerate().filter(|(_, line)| line.0.starts_with("──")).map(|(at, _)| at).collect();
-    let [.., top, bottom] = edges[..] else { return false };
-    let words: String = lines[top + 1..bottom].iter().flat_map(|line| line.1.chars()).filter(|c| !c.is_whitespace()).collect();
-    let words = words.strip_prefix('❯').unwrap_or(&words);
-    !(words.is_empty() || words.starts_with("Try\"") || words == "Pressuptoeditqueuedmessages")
-}
-
-/// A line without its colours, and with `solid` without what is dimmed or inverse
-fn plain(line: &str, solid: bool) -> String {
-    let (mut text, mut rest) = (String::new(), line);
-    let (mut dimmed, mut inverse) = (false, false);
-    loop {
-        let (words, code) = rest.split_once("\u{1b}[").unwrap_or((rest, ""));
-        if !(solid && (dimmed || inverse)) {
-            text.push_str(words);
-        }
-        let Some(end) = code.find(|c: char| c.is_ascii_alphabetic()) else { return text };
-        rest = &code[end + 1..];
-        if &code[end..=end] != "m" {
-            continue;
-        }
-        let mut numbers = code[..end].split(';');
-        while let Some(number) = numbers.next() {
-            match number {
-                "" | "0" => (dimmed, inverse) = (false, false),
-                "2" => dimmed = true,
-                "7" => inverse = true,
-                "22" => dimmed = false,
-                "27" => inverse = false,
-                // A colour: `5;N` or `2;R;G;B` belong to it
-                "38" | "48" | "58" => {
-                    let more = if numbers.next() == Some("5") { 1 } else { 3 };
-                    numbers.by_ref().take(more).for_each(drop);
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,18 +217,5 @@ mod tests {
             r#"{"a": {"run": "x", "main": "B", "via": "hub"}}"#] {
             assert_eq!(read(bad), [], "{bad}");
         }
-    }
-
-    #[test]
-    fn a_hint_is_no_draft() {
-        let screen = |line: &str| format!("● Done.\n\n\u{1b}[38;5;2m──────\u{1b}[0m\n{line}\n\u{1b}[2m──────\u{1b}[0m\n  ? for shortcuts");
-        for empty in ["❯ ", "❯\u{a0}\u{1b}[7mT\u{1b}[27m\u{1b}[2mry this", "\u{1b}[2m\u{1b}[39m❯ words\u{1b}[0m ", "❯ Try \"fix it\"",
-            "❯ Press up to edit queued messages"] {
-            assert!(!has_draft(&screen(empty)), "{empty:?}");
-        }
-        for draft in ["❯ half a", "\u{1b}[39m❯\u{a0}\u{1b}[38;5;2mhalf\u{1b}[39m a", "❯ \n  second line"] {
-            assert!(has_draft(&screen(draft)), "{draft:?}");
-        }
-        assert!(!has_draft("$ ls"));
     }
 }

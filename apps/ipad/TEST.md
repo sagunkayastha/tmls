@@ -36,6 +36,9 @@ question about the folder in the terminal first.
 - [ ] A session that starts to wait, or ends its turn, moves within about 5 seconds
 - [ ] Touch and hold a session: Open in New Window
 
+## Words in the box
+- [ ] Type half a sentence in a Claude session's terminal, then send a message from its chat: nothing is typed, the app says what stands there and offers the terminal; after it is cleared, "Send now" sends
+
 ## Tables in a chat
 - [ ] A long table of three columns: no text over another, none cut off, the whole width used; the same with the largest text, flat and upright
 - [ ] A table of many columns: whole words; pushed to the side only when they have no room beside each other

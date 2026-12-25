@@ -84,6 +84,8 @@ private struct LookSettings: View {
             }
             Section {
                 Sample(chat: size.larger(by: preferences.chatSize), code: size.larger(by: preferences.codeSize))
+                    // A row of its own for each size: a form keeps the height and the text of the one before
+                    .id("sample \(preferences.chatSize) \(preferences.codeSize)")
                 slider("Chat", $preferences.chatSize, "chatSize")
                 slider("Code and terminal", $preferences.codeSize, "codeSize")
                 Picker("Lines", selection: $preferences.roomy) {
@@ -194,7 +196,6 @@ private struct Sample: View {
         MarkdownView(blocks: Self.blocks)
             .environment(\.codeType, code)
             .dynamicTypeSize(chat)
-            .id([chat, code])
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.page.colour, in: .rect(cornerRadius: 14))

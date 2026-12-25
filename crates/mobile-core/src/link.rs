@@ -15,7 +15,8 @@ use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 
 use crate::chat::{Conversation, read_script};
 use crate::connection::{CHECK_LIMIT, Connection, RUNTIME, exec, quote, reach};
-use crate::elsewhere::{Elsewhere, Program, READ_CONFIG, has_draft, programs};
+use crate::message_box::{self, Sent};
+use crate::elsewhere::{Elsewhere, Program, READ_CONFIG, programs};
 use crate::places::{self, PLACES, Places};
 use crate::{Asking, ChatItem, CloseReason, Dialog, GroupFiles, HostFile, Login, dialog, files, home};
 
@@ -112,8 +113,8 @@ pub enum ActError {
     BadInput,
     /// The host has no such file
     NotThere,
-    /// Words that were not sent stand in its message box
-    Draft,
+    /// Nothing was typed: words that were not sent stand in its message box
+    Draft { held: String },
     /// Not for a session that runs on another computer than the host
     Elsewhere,
 }
@@ -515,7 +516,8 @@ impl HostLink {
         .await
     }
 
-    /// Types a message into Claude's message box and sends it. Not while it asks something.
+    /// Types a message into Claude's message box and sends it. Not while it asks something, and not
+    /// after words that stand there already.
     pub async fn send(&self, name: String, pane: Option<String>, text: String) -> Result<(), ActError> {
         let text = clean(&text).ok_or(ActError::BadInput)?;
         let connection = self.shared.connection()?;
@@ -524,14 +526,12 @@ impl HostLink {
         finish(async move {
             let target = tmux::pane_target(&key(&name), pane.as_deref());
             Pane::read(&connection, &program, &target).await?.takes_messages()?;
-            if program.is_some() {
-                let look = format!("tmux -u capture-pane -p -e -t {}", quote(&target));
-                if has_draft(&run(&connection, &there(&program, &look), Vec::new(), ACT_LIMIT).await?) {
-                    return Err(ActError::Draft);
-                }
+            let script = message_box::script(&target, &tmux::buffer_name());
+            match message_box::said(&run(&connection, &there(&program, &script), text.into_bytes(), ACT_LIMIT).await?) {
+                Sent::Yes => {}
+                Sent::Held(held) => return Err(ActError::Draft { held }),
+                Sent::NoBox => return Err(ActError::NoMessageBox),
             }
-            let script = tmux::send_text_script(&target, &tmux::buffer_name());
-            run(&connection, &there(&program, &script), text.into_bytes(), ACT_LIMIT).await?;
             shared.ask(&orders);
             Ok(())
         })

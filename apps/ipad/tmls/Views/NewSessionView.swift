@@ -206,14 +206,20 @@ private struct FolderPage: View {
     @Environment(\.theme) private var theme
     @State private var names: [String]?
     @State private var problem: String?
+    @State private var search = ""
+
+    private var found: [String] {
+        let words = search.trimmingCharacters(in: .whitespaces)
+        return (names ?? []).filter { words.isEmpty || $0.localizedStandardContains(words) }
+    }
 
     var body: some View {
         List {
             if let problem { Text(problem) }
-            if path == "~" {
+            if path == "~", search.isEmpty {
                 NavigationLink(value: "/") { Label("The whole computer", systemImage: "internaldrive") }
             }
-            ForEach(names ?? [], id: \.self) { name in
+            ForEach(found, id: \.self) { name in
                 NavigationLink(value: (path as NSString).appendingPathComponent(name)) { Label(name, systemImage: "folder") }
                     .accessibilityIdentifier("inside \(name)")
             }
@@ -221,7 +227,11 @@ private struct FolderPage: View {
         .overlay {
             if names == nil, problem == nil { ProgressView() }
             if names?.isEmpty == true, path != "~" { ContentUnavailableView("No folders in it", systemImage: "folder") }
+            if names?.isEmpty == false, found.isEmpty { ContentUnavailableView.search(text: search) }
         }
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Folder in here")
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
         .ground(theme.desk)
         .navigationTitle(path == "~" ? "Home" : path == "/" ? "The whole computer" : (path as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)

@@ -13,6 +13,7 @@ mod elsewhere;
 mod files;
 mod home;
 mod link;
+mod message_box;
 mod places;
 mod session;
 mod writing;
