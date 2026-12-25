@@ -7,28 +7,37 @@ struct StartPages: View {
     @Environment(WindowModel.self) private var window
 
     private enum Page: Hashable { case main, overview }
+    private struct Room: Equatable { let width, inset: CGFloat }
 
     var body: some View {
         if let main = app.main {
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    MainPage(id: main)
-                        .containerRelativeFrame(.horizontal)
-                        .id(Page.main)
-                    OverviewView()
-                        .containerRelativeFrame(.horizontal)
-                        .id(Page.overview)
+            ScrollViewReader { pages in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        MainPage(id: main)
+                            .containerRelativeFrame(.horizontal)
+                            .id(Page.main)
+                        OverviewView()
+                            .containerRelativeFrame(.horizontal)
+                            .id(Page.overview)
+                    }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: page)
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .onChange(of: window.open) { _, open in
-                // The keyboard belongs to the chat, and would cover the overview
-                if open == nil {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                // Not .paging: it counts in widths and forgets the part that lies under the list
+                .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+                .scrollPosition(id: page)
+                // The list opens or the iPad turns: the page stays whole, or Approve could be in
+                // sight without its command
+                .onScrollGeometryChange(for: Room.self) { Room(width: $0.containerSize.width, inset: $0.contentInsets.leading) } action: { _, _ in
+                    pages.scrollTo(window.open == nil ? Page.overview : Page.main, anchor: .leading)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: window.open) { _, open in
+                    // The keyboard belongs to the chat, and would cover the overview
+                    if open == nil {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
                 }
             }
         } else {

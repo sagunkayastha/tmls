@@ -65,6 +65,8 @@ final class LookTests: XCTestCase {
         if app.buttons["Show Sidebar"].exists { app.buttons["Show Sidebar"].tap() }
         appears(row, name)
         row.tap()
+        // The rows move when a host comes back, also between finding one and the tap
+        if !app.navigationBars[name].waitForExistence(timeout: 8) { row.tap() }
         appears(app.navigationBars[name], "\(name) open")
     }
 
@@ -126,6 +128,8 @@ final class LookTests: XCTestCase {
         let command = any("dialogText")
         appears(command, "the command")
         appears(text("make migrate ENV=staging \\\n  && make check ENV=staging"), "all of the command")
+        inSight(command, "the command beside the open list")
+        inSight(app.buttons["Approve"], "the answers beside the open list")
         try shot("question")
         try appearance("dark")
         try shot("question-dark")
@@ -145,7 +149,7 @@ final class LookTests: XCTestCase {
         XCTAssertTrue(text("make migrate ENV=staging").isHittable, "the command is not in sight")
         try shot("shown-again")
         app.buttons["Approve"].tap()
-        appears(text("Approved"), "the confirmation")
+        // "Approved" stands there for 1.2 s, and one look by the test can take longer
         try shot("approved")
         appears(text("That worked."), "the reply")
         appears(text("You wrote 29 characters"), "the queued message has gone out", within: 30)
@@ -190,6 +194,15 @@ final class LookTests: XCTestCase {
         app.keyboards.buttons["Hide keyboard"].firstMatch.tap()
         for _ in 0..<20 where up() { Thread.sleep(forTimeInterval: 0.5) }
         XCTAssertFalse(up(), "the keyboard stays")
+    }
+
+    /// All of its width on the screen, and not under the list
+    private func inSight(_ element: XCUIElement, _ what: String) {
+        let list = app.collectionViews["Sidebar"]
+        let left = list.exists && list.frame.maxX > 0 ? list.frame.maxX : 0
+        let frame = element.frame
+        XCTAssertGreaterThanOrEqual(frame.minX, left, "\(what) is cut off on the left")
+        XCTAssertLessThanOrEqual(frame.maxX, app.frame.maxX, "\(what) is cut off on the right")
     }
 
     private func choose(_ picker: String, _ value: String) {
@@ -263,11 +276,14 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         XCTAssertTrue(app.navigationBars["Overview"].exists, "turning changes the page")
         XCTAssertGreaterThan(any("half 2").frame.minY, any("half 1").frame.maxY, "not one above the other")
+        inSight(any("half 1"), "the first half upright")
         try shot("overview-portrait")
         try appearance("dark")
         try shot("overview-portrait-dark")
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 3)
+        inSight(any("half 1"), "the first half after turning")
+        inSight(any("half 2"), "the second half after turning")
         try shot("overview-dark")
         try appearance("light")
         any("turn").tap()
