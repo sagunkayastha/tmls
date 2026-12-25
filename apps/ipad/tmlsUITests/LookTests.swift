@@ -122,7 +122,10 @@ final class LookTests: XCTestCase {
         app.buttons["Add a host"].tap()
         let key = app.staticTexts["publicKey"]
         appears(key, "the key")
-        try (key.label + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
+        // On the screen only its two ends are shown
+        let line = (key.value as? String).flatMap { $0.hasPrefix("ssh-") ? $0 : nil } ?? key.label
+        XCTAssertNotNil(line.wholeMatch(of: /ssh-ed25519 [A-Za-z0-9+\/=]{60,} tmls-ipad/), "not the whole key: \(line.count) letters")
+        try (line + "\n").write(to: folder.appending(path: "authorized_keys"), atomically: true, encoding: .utf8)
         addHost("desk", port: "22")
         // Nothing answers at its first address
         addHost("laptop", at: "away.invalid", second: "127.0.0.1", port: "222")

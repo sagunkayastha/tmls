@@ -45,6 +45,7 @@ struct MachineSettings: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                                 .frame(maxWidth: 260)
+                                .accessibilityValue(key)
                                 .accessibilityIdentifier("publicKey")
                         }
                         Button("Copy public key", systemImage: "doc.on.doc") { UIPasteboard.general.string = key }
