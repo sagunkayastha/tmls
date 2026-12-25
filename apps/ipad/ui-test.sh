@@ -130,8 +130,30 @@ export TEST_RUNNER_TMLS_DESK=$(ssh-keygen -lf "$d/desk/hostkey.pub" | cut -d' ' 
 export TEST_RUNNER_TMLS_LAPTOP=$(ssh-keygen -lf "$d/laptop/hostkey.pub" | cut -d' ' -f2)
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
-xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
-video=$!
+if [ "$part" = Motion ]; then
+  # No recording of it all: it would cost the short ones their frames
+  video=
+  ( films=0
+    while true; do
+      if [ -e "$d/film-on" ]; then
+        film=$(cat "$d/film-on"); mv "$d/film-on" "$d/film-on-$films"
+        xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/film-$film.mp4" >"$d/film.log" 2>&1 &
+        one=$!
+        for _ in $(seq 100); do grep -q "Recording started" "$d/film.log" && break; sleep 0.1; done
+        echo "on $film" >"$d/film-state"
+        while [ ! -e "$d/film-off" ]; do sleep 0.1; done
+        mv "$d/film-off" "$d/film-off-$films"
+        kill -INT $one; wait $one || true
+        echo "off $film" >"$d/film-state"
+        films=$((films + 1))
+      fi
+      sleep 0.1
+    done ) &
+  pids="${pids:-} $!"
+else
+  xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
+  video=$!
+fi
 # simctl once did nothing for 15 s and more: each try has 10 s, and says in look.log how it went
 ( n=1
   while true; do
@@ -181,7 +203,7 @@ xcodebuild test-without-building -xctestrun "$tests" -destination "$target" -onl
   -resultBundlePath "$d/result.xcresult" -collect-test-diagnostics never -parallel-testing-enabled NO \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 >"$d/test.log" 2>&1 || failed=1
 grep -E "Running tests|Test Suite 'LookTests' started" "$d/test.log" || true
-kill -INT $video && wait $video || true
+[ -z "$video" ] || { kill -INT $video && wait $video; } || true
 if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"

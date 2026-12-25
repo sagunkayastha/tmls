@@ -633,6 +633,17 @@ final class LookTests: XCTestCase {
         hideKeyboard()
         Thread.sleep(forTimeInterval: 2)
         try shot("chat")
+        try film("box") { try phase("film box") }
+        try film("long-button") { try phase("film button long") }
+        try film("long-finger") { try finger("long") }
+        openSession("api-refactor")
+        if onScreen(any("look")) { any("listButton").tap() }
+        Thread.sleep(forTimeInterval: 2)
+        try film("short-button") { try phase("film button short") }
+        try film("short-finger") { try finger("short") }
+        openSession("library")
+        if onScreen(any("look")) { any("listButton").tap() }
+        Thread.sleep(forTimeInterval: 2)
         for (way, name) in [(UIDeviceOrientation.landscapeLeft, "flat"), (.portrait, "upright")] {
             XCUIDevice.shared.orientation = way
             Thread.sleep(forTimeInterval: 3)
@@ -669,6 +680,24 @@ final class LookTests: XCTestCase {
             }
         }
         try phase("end")
+    }
+
+    private func finger(_ name: String) throws {
+        try phase("film finger \(name)")
+        for _ in 0..<2 {
+            slide(from: 0.3, to: 0.75)
+            slide(from: 0.7, to: 0.25)
+        }
+    }
+
+    /// A recording of its own, `shots/film-NAME.mp4`, which ui-test.sh makes
+    private func film(_ name: String, _ moves: () throws -> Void) throws {
+        try name.write(to: folder.appending(path: "film-on"), atomically: true, encoding: .utf8)
+        for _ in 0..<150 where read("film-state") != "on \(name)\n" { Thread.sleep(forTimeInterval: 0.2) }
+        try moves()
+        try name.write(to: folder.appending(path: "film-off"), atomically: true, encoding: .utf8)
+        for _ in 0..<150 where read("film-state") != "off \(name)\n" { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertEqual(read("film-state"), "off \(name)\n", "no recording")
     }
 
     /// Tells the app's meter what happens now, and waits until it has done its part

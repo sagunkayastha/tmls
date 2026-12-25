@@ -6,8 +6,8 @@ import SwiftUI
 /// The Macs that run the simulator are so busy that the clock says little there; the main thread's
 /// own time does not count what others do. It writes names of moves, never what is on the screen.
 ///
-/// `measure-phase` names what happens now. "move …" makes the app's own moves here, as its buttons
-/// make them; "end" writes the last lines. Out: `shots/motion.tsv` with `frame CLOCK CPU`,
+/// `measure-phase` names what happens now. "move …" and "film button …" make the app's own moves
+/// here, as its buttons make them; "film box" moves a plain box; "end" writes the last lines. Out: `shots/motion.tsv` with `frame CLOCK CPU`,
 /// `event CLOCK NAME` and `phase CLOCK NAME`, all in milliseconds.
 @MainActor final class MotionMeter: NSObject {
     private static var one: MotionMeter?
@@ -79,9 +79,36 @@ import SwiftUI
             phase = now
             lines.append(String(format: "phase\t%.2f\t", clock) + phase)
             if phase.hasPrefix("move") { await moves() }
+            if phase.hasPrefix("film button") { await list(3, rest: 700) }
+            if phase.hasPrefix("film box") { await box() }
             write()
             try? phase.write(to: folder.appending(path: "measure-done"), atomically: true, encoding: .utf8)
         }
+    }
+
+    private func list(_ times: Int, rest: Int) async {
+        for _ in 0..<times {
+            for shows in [true, false] {
+                withAnimation(.snappy(duration: 0.3)) { window.showsList = shows }
+                try? await Task.sleep(for: .milliseconds(rest))
+            }
+        }
+    }
+
+    /// The system moves it, without any work of the app: what is not smooth here is the recording's
+    private func box() async {
+        guard let view = UIApplication.shared.connectedScenes.lazy.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        let box = CALayer()
+        box.backgroundColor = UIColor.systemRed.cgColor
+        box.frame = CGRect(x: 40, y: 200, width: 120, height: 120)
+        box.zPosition = 1000
+        view.layer.addSublayer(box)
+        let way = CABasicAnimation(keyPath: "position.x")
+        (way.fromValue, way.toValue, way.duration) = (100, view.bounds.width - 100, 2)
+        (way.autoreverses, way.repeatCount, way.isRemovedOnCompletion) = (true, .infinity, false)
+        box.add(way, forKey: "way")
+        try? await Task.sleep(for: .seconds(6))
+        box.removeFromSuperlayer()
     }
 
     /// Each move is over before the next one begins
@@ -89,12 +116,7 @@ import SwiftUI
         let chat = window.open
         let rest = { try? await Task.sleep(for: .milliseconds(1100)) }
         let panel = Animation.snappy(duration: 0.3)
-        for _ in 0..<5 {
-            withAnimation(panel) { window.showsList = true }
-            await rest()
-            withAnimation(panel) { window.showsList = false }
-            await rest()
-        }
+        await list(5, rest: 1100)
         for _ in 0..<5 {
             withAnimation(panel) { window.showsFiles = true }
             await rest()
