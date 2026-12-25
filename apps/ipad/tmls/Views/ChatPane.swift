@@ -21,6 +21,8 @@ struct ChatPane: View {
             LazyVStack(alignment: .leading, spacing: 18) {
                 ForEach(session.chat) { block in
                     BlockView(block: block)
+                        // What is already there is not drawn again
+                        .equatable()
                         .frame(maxWidth: Self.width, alignment: .leading)
                         .frame(maxWidth: .infinity)
                 }
@@ -85,13 +87,15 @@ struct ChatPane: View {
     }
 }
 
-private struct BlockView: View {
+private struct BlockView: View, Equatable {
     let block: ChatBlock
 
     var body: some View {
         switch block {
         case let .tools(items):
             ToolsView(items: items)
+        case let .reply(_, blocks):
+            MarkdownView(blocks: blocks)
         case let .item(item):
             switch item.kind {
             case .user:
@@ -102,13 +106,11 @@ private struct BlockView: View {
                     .background(.fill.tertiary, in: .rect(cornerRadius: 20))
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 60)
-            case .note:
+            case .note, .reply, .tool:
                 Label(item.text, systemImage: item.failed ? "exclamationmark.triangle" : "info.circle")
                     .font(.footnote)
                     .foregroundStyle(item.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                     .textSelection(.enabled)
-            case .reply, .tool:
-                MarkdownView(text: item.text)
             }
         }
     }

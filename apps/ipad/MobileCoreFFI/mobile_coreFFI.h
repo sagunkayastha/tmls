@@ -360,6 +360,11 @@ uint64_t uniffi_mobile_core_fn_clone_chat(uint64_t handle, RustCallStatus *_Nonn
 void uniffi_mobile_core_fn_free_chat(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_CHANGED
+uint64_t uniffi_mobile_core_fn_method_chat_changed(uint64_t ptr
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_REFRESH
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_REFRESH
 uint64_t uniffi_mobile_core_fn_method_chat_refresh(uint64_t ptr
@@ -787,6 +792,12 @@ uint16_t uniffi_mobile_core_checksum_method_listener_output(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_LISTENER_CLOSED
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_LISTENER_CLOSED
 uint16_t uniffi_mobile_core_checksum_method_listener_closed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_CHAT_CHANGED
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_CHAT_CHANGED
+uint16_t uniffi_mobile_core_checksum_method_chat_changed(void
     
 );
 #endif

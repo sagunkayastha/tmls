@@ -1,26 +1,25 @@
 import SwiftUI
 
-/// Claude's Markdown: paragraphs, headings, lists, quotes, code and tables. Inline marks are
-/// Apple's own Markdown.
+/// Claude's Markdown, which [`ChatPreparer`] has read already: drawing a long chat does no work twice
 struct MarkdownView: View {
-    let text: String
+    let blocks: [MarkdownBlock]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(MarkdownBlock.blocks(of: text).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case let .paragraph(text):
-                    Text(inline(text))
+                    Text(text)
                 case let .heading(level, text):
-                    Text(inline(text)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+                    Text(text).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
                 case let .item(depth, mark, text):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(mark).foregroundStyle(.secondary).monospacedDigit()
-                        Text(inline(text))
+                        Text(text)
                     }
                     .padding(.leading, CGFloat(depth) * 18)
                 case let .quote(text):
-                    Text(inline(text))
+                    Text(text)
                         .foregroundStyle(.secondary)
                         .padding(.leading, 12)
                         .overlay(alignment: .leading) { Capsule().fill(.tertiary).frame(width: 3) }
@@ -35,19 +34,20 @@ struct MarkdownView: View {
         }
         .textSelection(.enabled)
     }
+}
 
-    private func inline(_ text: String) -> AttributedString {
+/// Paragraphs, headings, lists, quotes, code and tables. Inline marks are Apple's own Markdown.
+enum MarkdownBlock: Equatable, Sendable {
+    case paragraph(AttributedString)
+    case heading(Int, AttributedString)
+    case item(depth: Int, mark: String, AttributedString)
+    case quote(AttributedString)
+    case code(String)
+
+    private static func inline(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(text)
     }
-}
-
-enum MarkdownBlock: Equatable {
-    case paragraph(String)
-    case heading(Int, String)
-    case item(depth: Int, mark: String, String)
-    case quote(String)
-    case code(String)
 
     static func blocks(of text: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
@@ -55,7 +55,7 @@ enum MarkdownBlock: Equatable {
         var code: [String]?
         var table: [String] = []
         func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))) }
+            if !paragraph.isEmpty { blocks.append(.paragraph(inline(paragraph.joined(separator: "\n")))) }
             // A table keeps its columns only in a fixed-width font
             if !table.isEmpty { blocks.append(.code(table.joined(separator: "\n"))) }
             (paragraph, table) = ([], [])
@@ -79,14 +79,14 @@ enum MarkdownBlock: Equatable {
                 table.append(bare)
             } else if let heading = bare.wholeMatch(of: /(#{1,6}) +(.+)/) {
                 flush()
-                blocks.append(.heading(heading.1.count, String(heading.2)))
+                blocks.append(.heading(heading.1.count, inline(String(heading.2))))
             } else if let item = line.wholeMatch(of: /( *)([-*+]|\d+[.)]) +(.+)/) {
                 flush()
                 let mark = String(item.2)
-                blocks.append(.item(depth: item.1.count / 2, mark: "-*+".contains(mark) ? "•" : mark, String(item.3)))
+                blocks.append(.item(depth: item.1.count / 2, mark: "-*+".contains(mark) ? "•" : mark, inline(String(item.3))))
             } else if bare.hasPrefix(">") {
                 flush()
-                blocks.append(.quote(bare.dropFirst().trimmingCharacters(in: .whitespaces)))
+                blocks.append(.quote(inline(bare.dropFirst().trimmingCharacters(in: .whitespaces))))
             } else {
                 if !table.isEmpty { flush() }
                 paragraph.append(line)

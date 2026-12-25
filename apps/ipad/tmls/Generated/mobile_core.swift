@@ -651,6 +651,11 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 public protocol ChatProtocol: AnyObject, Sendable {
     
     /**
+     * Waits until it is worth to call [`Chat::refresh`] again
+     */
+    func changed() async 
+    
+    /**
      * Reads what is new. The whole conversation when something changed, else `None`.
      */
     func refresh() async throws  -> [ChatItem]?
@@ -711,6 +716,26 @@ open class Chat: ChatProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Waits until it is worth to call [`Chat::refresh`] again
+     */
+open func changed()async   {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_chat_changed(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: nil
+            
+        )
+}
     
     /**
      * Reads what is new. The whole conversation when something changed, else `None`.
@@ -3943,6 +3968,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_listener_closed() != 65100) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_chat_changed() != 33799) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_chat_refresh() != 4857) {

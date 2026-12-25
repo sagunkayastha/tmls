@@ -41,6 +41,10 @@ final class SessionModel: Identifiable {
     @ObservationIgnored private var reader: Chat?
     @ObservationIgnored private var readerID: String?
     @ObservationIgnored private var readerLink: HostLink?
+    @ObservationIgnored private let preparer = ChatPreparer()
+    /// Which reading of the chat is on the screen, of how many
+    @ObservationIgnored private var shown = 0
+    @ObservationIgnored private var readings = 0
     @ObservationIgnored private var looking = false
     /// The user's messages that the chat has shown
     @ObservationIgnored private var read: Set<String> = []
@@ -240,7 +244,12 @@ final class SessionModel: Identifiable {
         do { news = try await reader.refresh() } catch { return false }
         guard readerID == id else { return true }
         if let items = news {
-            chat = ChatBlock.blocks(of: items)
+            readings += 1
+            let reading = readings
+            let blocks = await preparer.blocks(of: items)
+            // Meanwhile another conversation, or a newer reading of this one
+            guard readerID == id, reading > shown else { return true }
+            (chat, shown) = (blocks, reading)
             // One message in the chat stands for one that was sent. The first time the chat is
             // read it holds old ones too, which say nothing about one that is still going out
             let first = !chatLoaded
@@ -271,21 +280,44 @@ extension ActError {
 }
 
 /// A chat as it is shown: tools used one after another are one block
-enum ChatBlock: Identifiable, Equatable {
+/// Makes a chat's blocks away from the main thread, each reply once
+actor ChatPreparer {
+    private var replies: [String: (text: String, blocks: [MarkdownBlock])] = [:]
+
+    func blocks(of items: [ChatItem]) -> [ChatBlock] {
+        var kept: [String: (text: String, blocks: [MarkdownBlock])] = [:]
+        for item in items where item.kind == .reply {
+            if let known = replies[item.id], known.text == item.text {
+                kept[item.id] = known
+            } else {
+                kept[item.id] = (item.text, MarkdownBlock.blocks(of: item.text))
+            }
+        }
+        replies = kept
+        return ChatBlock.blocks(of: items) { kept[$0.id]?.blocks ?? [] }
+    }
+}
+
+enum ChatBlock: Identifiable, Equatable, Sendable {
+    /// What the user wrote, or a note
     case item(ChatItem)
+    case reply(id: String, [MarkdownBlock])
     case tools([ChatItem])
 
     var id: String {
         switch self {
         case let .item(item): item.id
+        case let .reply(id, _): id
         case let .tools(items): items[0].id
         }
     }
 
-    static func blocks(of items: [ChatItem]) -> [ChatBlock] {
+    static func blocks(of items: [ChatItem], reply: (ChatItem) -> [MarkdownBlock]) -> [ChatBlock] {
         var blocks: [ChatBlock] = []
         for item in items {
-            if item.kind != .tool {
+            if item.kind == .reply {
+                blocks.append(.reply(id: item.id, reply(item)))
+            } else if item.kind != .tool {
                 blocks.append(.item(item))
             } else if case let .tools(before) = blocks.last {
                 blocks[blocks.count - 1] = .tools(before + [item])
