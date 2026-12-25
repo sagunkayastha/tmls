@@ -1,13 +1,17 @@
 //! One host: its connection, its session list, and everything the app does to a session without
 //! a terminal. Every action opens a channel of its own on the one connection.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use client_core::detect::{self, AgentState};
 use client_core::{HostSnapshot, KITTY, LISTING_SCRIPT, Seen, SessionInfo, SessionKey, Status, tmux};
-use tokio::sync::{Notify, mpsc};
-use tokio::time::{Instant, sleep, timeout, timeout_at};
+use russh::ChannelMsg;
+use serde_json::Value;
+use tokio::sync::{Notify, mpsc, watch};
+use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 
 use crate::chat::{Conversation, read_script};
 use crate::connection::{CHECK_LIMIT, Connection, RUNTIME, exec, quote, reach};
@@ -17,6 +21,12 @@ const LIST_EVERY: Duration = Duration::from_secs(5);
 const LIST_LIMIT: Duration = Duration::from_secs(20);
 const ACT_LIMIT: Duration = Duration::from_secs(8);
 const CHAT_LIMIT: Duration = Duration::from_secs(30);
+/// The watcher says something every 10 s
+const WATCHER_LIMIT: Duration = Duration::from_secs(30);
+/// How often a chat is read where nothing tells that it has grown
+const CHAT_EVERY: Duration = Duration::from_millis(1500);
+/// With a watcher, in case a word from it was lost
+const CHAT_AT_LEAST: Duration = Duration::from_secs(20);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 
 /// The host's name inside this crate. client-core's session keys want one; the real one stays out
@@ -128,6 +138,14 @@ enum Order {
     List,
     Active(bool),
     Front(Option<String>),
+    /// Another set of chats is followed
+    Chats,
+}
+
+/// A chat somebody waits for
+struct Followed {
+    grown: watch::Sender<u64>,
+    wanted: Instant,
 }
 
 #[derive(Default)]
@@ -142,9 +160,57 @@ struct List {
 struct Shared {
     connection: Mutex<Option<Arc<Connection>>>,
     list: Mutex<List>,
+    chats: Mutex<HashMap<String, Followed>>,
+    /// Whether the host is asked again and again, as nothing there tells what changed
+    asks: AtomicBool,
 }
 
 impl Shared {
+    fn follow(&self, id: &str) -> watch::Receiver<u64> {
+        let mut chats = self.chats.lock().unwrap();
+        let now = Instant::now();
+        let chat = chats.entry(id.to_string()).or_insert_with(|| Followed { grown: watch::Sender::new(0), wanted: now });
+        chat.wanted = now;
+        chat.grown.subscribe()
+    }
+
+    /// The chats the watcher shall look at. Who follows one asks again every CHAT_AT_LEAST.
+    fn followed(&self) -> Vec<String> {
+        let mut chats = self.chats.lock().unwrap();
+        chats.retain(|_, chat| chat.wanted.elapsed() < CHAT_AT_LEAST * 2);
+        let mut ids: Vec<String> = chats.keys().cloned().collect();
+        ids.sort();
+        ids
+    }
+
+    /// Whoever follows `id`, or any chat, reads it now
+    fn grown(&self, id: Option<&str>) {
+        for (known, chat) in self.chats.lock().unwrap().iter() {
+            if id.is_none_or(|id| id == known) {
+                chat.grown.send_modify(|n| *n += 1);
+            }
+        }
+    }
+
+    /// Takes a list as the host printed it, and tells the app
+    fn listed(&self, text: &str, shown: &mut Option<HostState>, listener: &Arc<dyn HostListener>) {
+        let snapshot = client_core::parse_listing(HOST, text);
+        let state = if snapshot.online {
+            HostState::Online
+        } else {
+            HostState::NoList { detail: snapshot.error.clone().unwrap_or_default() }
+        };
+        if snapshot.online {
+            self.list.lock().unwrap().last = Some(snapshot);
+            self.publish(listener);
+        }
+        if shown.as_ref() != Some(&state) {
+            listener.log(if state == HostState::Online { "listed".into() } else { "no list from the host".into() });
+            listener.state(state.clone());
+            *shown = Some(state);
+        }
+    }
+
     fn connection(&self) -> Result<Arc<Connection>, ActError> {
         self.connection.lock().unwrap().clone().ok_or(ActError::NotConnected)
     }
@@ -411,7 +477,9 @@ impl HostLink {
 
     /// The conversation with this id ([`SessionRow::chat`]). Reads nothing yet.
     pub fn chat(&self, id: String) -> Arc<Chat> {
-        Arc::new(Chat { id, shared: self.shared.clone(), conversation: Arc::default() })
+        let grown = tokio::sync::Mutex::new(self.shared.follow(&id));
+        let orders = self.orders.clone();
+        Arc::new(Chat { id, shared: self.shared.clone(), conversation: Arc::default(), grown: Arc::new(grown), orders })
     }
 }
 
@@ -421,12 +489,16 @@ pub struct Chat {
     id: String,
     shared: Arc<Shared>,
     conversation: Arc<tokio::sync::Mutex<Conversation>>,
+    grown: Arc<tokio::sync::Mutex<watch::Receiver<u64>>>,
+    orders: mpsc::UnboundedSender<Order>,
 }
 
 #[uniffi::export]
 impl Chat {
     /// Reads what is new. The whole conversation when something changed, else `None`.
     pub async fn refresh(&self) -> Result<Option<Vec<ChatItem>>, ActError> {
+        // What grows from here on is news again
+        self.grown.lock().await.mark_unchanged();
         let connection = self.shared.connection()?;
         let (id, conversation) = (self.id.clone(), self.conversation.clone());
         finish(async move {
@@ -436,6 +508,28 @@ impl Chat {
             Ok(conversation.take(&out).then(|| conversation.items()))
         })
         .await
+    }
+
+    /// Waits until it is worth to call [`Chat::refresh`] again
+    pub async fn changed(&self) {
+        let (id, shared, grown, orders) = (self.id.clone(), self.shared.clone(), self.grown.clone(), self.orders.clone());
+        let _ = finish(async move {
+            // Its own copy: the next reading must not wait for this one's end
+            let mut news = {
+                let mut grown = grown.lock().await;
+                let fresh = shared.follow(&id);
+                if grown.has_changed().is_err() {
+                    // Nobody followed it for a while
+                    *grown = fresh;
+                }
+                grown.clone()
+            };
+            let _ = orders.send(Order::Chats);
+            let limit = if shared.asks.load(Ordering::Relaxed) { CHAT_EVERY } else { CHAT_AT_LEAST };
+            let _ = timeout(limit, news.changed()).await;
+            Ok(())
+        })
+        .await;
     }
 }
 
@@ -498,10 +592,139 @@ async fn keep(
 /// An order while there is no connection
 fn note(order: Order, active: &mut bool, shared: &Shared) {
     match order {
-        Order::List => {}
+        Order::List | Order::Chats => {}
         Order::Active(now) => *active = now,
         Order::Front(name) => shared.list.lock().unwrap().front = name,
     }
+}
+
+/// The watcher on the host, and how it ended
+enum Watched {
+    /// The app went to the background, or came back
+    Paused,
+    /// The connection is gone, or the app let go of the link
+    Over(Option<String>),
+    /// It does not run there, or no longer
+    Failed,
+}
+
+/// Runs `watch.py` on the host and passes on what it says, while the app is active.
+async fn watch_host(
+    connection: &Connection,
+    orders: &mut mpsc::UnboundedReceiver<Order>,
+    active: &mut bool,
+    shown: &mut Option<HostState>,
+    shared: &Shared,
+    listener: &Arc<dyn HostListener>,
+) -> Watched {
+    let Ok(channel) = connection.channel_open_session().await else { return Watched::Failed };
+    if channel.exec(true, watch_command()).await.is_err() {
+        return Watched::Failed;
+    }
+    let (mut output, stdin) = channel.split();
+    let (mut buffer, mut text) = (Vec::new(), String::new());
+    let mut chats = Vec::new();
+    let mut heard = Instant::now();
+    let mut watching = false;
+    let result = loop {
+        let followed = shared.followed();
+        if followed != chats {
+            chats = followed;
+            let order = serde_json::json!({ "chats": chats }).to_string() + "\n";
+            if stdin.data_bytes(order.into_bytes()).await.is_err() {
+                break Watched::Failed;
+            }
+        }
+        tokio::select! {
+            message = output.wait() => match message {
+                Some(ChannelMsg::Data { data }) => {
+                    heard = Instant::now();
+                    buffer.extend_from_slice(&data);
+                    while let Some(end) = buffer.iter().position(|b| *b == b'\n') {
+                        let line: Vec<u8> = buffer.drain(..=end).collect();
+                        let Ok(said) = serde_json::from_slice::<Value>(&line) else { continue };
+                        if let Some(list) = said["list"].as_str() {
+                            text = list.to_string();
+                        } else if let (Some(clock), Some((_, rest))) = (said["beat"].as_u64(), text.split_once('\n')) {
+                            text = format!("{clock}\n{rest}");
+                        } else {
+                            shared.grown(said["chat"].as_str());
+                            continue;
+                        }
+                        if !std::mem::replace(&mut watching, true) {
+                            listener.log("watching".into());
+                            // Whoever missed something while nobody watched
+                            shared.grown(None);
+                        }
+                        shared.listed(&text, shown, listener);
+                    }
+                }
+                Some(ChannelMsg::Close) | None => break Watched::Failed,
+                Some(_) => {}
+            },
+            () = sleep_until(heard + WATCHER_LIMIT) => break Watched::Failed,
+            order = orders.recv() => match order {
+                None => break Watched::Over(None),
+                Some(Order::Chats) => {}
+                Some(Order::List) => {
+                    let _ = stdin.data_bytes(b"{\"now\": 1}\n".to_vec()).await;
+                }
+                Some(Order::Active(now)) => {
+                    // Also when the app was only away for a moment and nobody said that it left:
+                    // a dead connection can look alive
+                    *active = now;
+                    break Watched::Paused;
+                }
+                Some(Order::Front(name)) => {
+                    shared.list.lock().unwrap().front = name;
+                    shared.publish(listener);
+                }
+            },
+        }
+    };
+    // Its end: it stops when its input does
+    let _ = timeout(CHECK_LIMIT, async {
+        let _ = stdin.eof().await;
+        let _ = stdin.close().await;
+    })
+    .await;
+    if matches!(result, Watched::Failed) && !answers(connection).await {
+        return Watched::Over(Some("connection dropped".into()));
+    }
+    result
+}
+
+/// While it lives the chats are asked for every CHAT_EVERY
+struct Asks<'a>(&'a Shared);
+
+impl<'a> Asks<'a> {
+    fn start(shared: &'a Shared) -> Self {
+        shared.asks.store(true, Ordering::Relaxed);
+        shared.grown(None);
+        Self(shared)
+    }
+}
+
+impl Drop for Asks<'_> {
+    fn drop(&mut self) {
+        self.0.asks.store(false, Ordering::Relaxed);
+    }
+}
+
+async fn answers(connection: &Connection) -> bool {
+    matches!(timeout(CHECK_LIMIT, connection.send_ping()).await, Ok(Ok(())))
+}
+
+/// On a Mac without the developer tools `python3` is only a question on its screen whether to
+/// install them: there it counts as missing.
+fn watch_command() -> String {
+    const AGENTS: &str = "\n  e='";
+    let agents = LISTING_SCRIPT.split_once(AGENTS).and_then(|(_, rest)| rest.split_once('\'')).map_or("", |(names, _)| names);
+    sh(&format!(
+        "[ \"$(uname)\" != Darwin ] || xcode-select -p >/dev/null 2>&1 || exit 127; exec python3 -c {} {}",
+        quote(include_str!("watch.py")),
+        quote(agents)
+    ))
 }
 
 /// Lists while the connection holds. Why it ended, or `None` when the app let go of the link.
@@ -512,29 +735,36 @@ async fn list(
     shared: &Shared,
     listener: &Arc<dyn HostListener>,
 ) -> Option<String> {
-    let mut due = Instant::now();
     let mut shown = None;
+    let mut failures = 0;
+    // One that ran for a while may fail once more; where it cannot run the host is asked instead
+    while failures < 2 {
+        if *active {
+            let start = Instant::now();
+            match watch_host(connection, orders, active, &mut shown, shared, listener).await {
+                Watched::Over(detail) => return detail,
+                Watched::Failed if start.elapsed() < WATCHER_LIMIT => failures = 2,
+                Watched::Failed => failures += 1,
+                Watched::Paused => {}
+            }
+        }
+        while !*active {
+            note(orders.recv().await?, active, shared);
+        }
+        if failures == 0 && !answers(connection).await {
+            return Some("no answer after a pause".into());
+        }
+    }
+    listener.log("no watcher on the host, asking it instead".into());
+    let _asks = Asks::start(shared);
+    let mut due = Instant::now();
     loop {
         if *active && Instant::now() >= due {
             let ran = match exec(connection, "sh -s", LISTING_SCRIPT.into(), LIST_LIMIT).await {
                 Ok(ran) => ran,
                 Err(detail) => return Some(detail),
             };
-            let snapshot = client_core::parse_listing(HOST, &String::from_utf8_lossy(&ran.out));
-            let state = if snapshot.online {
-                HostState::Online
-            } else {
-                HostState::NoList { detail: snapshot.error.clone().unwrap_or_default() }
-            };
-            if snapshot.online {
-                shared.list.lock().unwrap().last = Some(snapshot);
-                shared.publish(listener);
-            }
-            if shown.as_ref() != Some(&state) {
-                listener.log(if state == HostState::Online { "listed".into() } else { "no list from the host".into() });
-                listener.state(state.clone());
-                shown = Some(state);
-            }
+            shared.listed(&String::from_utf8_lossy(&ran.out), &mut shown, listener);
             due = Instant::now() + LIST_EVERY;
         }
         let order = if *active {
@@ -546,17 +776,21 @@ async fn list(
             orders.recv().await?
         };
         match order {
+            Order::Chats => {}
             Order::List => due = Instant::now(),
             Order::Active(now) => {
                 if now && !*active {
                     // After a pause a dead connection can look alive
-                    if !matches!(timeout(CHECK_LIMIT, connection.send_ping()).await, Ok(Ok(()))) {
+                    if !answers(connection).await {
                         *active = true;
                         return Some("no answer after a pause".into());
                     }
                     due = Instant::now();
                 }
                 *active = now;
+                // In the background nobody asks for chats either
+                shared.asks.store(now, Ordering::Relaxed);
+                shared.grown(None);
             }
             Order::Front(name) => {
                 shared.list.lock().unwrap().front = name;

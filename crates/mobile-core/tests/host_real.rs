@@ -3,10 +3,11 @@
 
 mod common;
 
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use common::{Host, LIMIT, eventually};
+use common::{Host, LIMIT, eventually, ok};
 use mobile_core::{
     ActError, Answer, Answered, Asking, ChatKind, CloseReason, HostLink, HostListener, HostState, SessionRow, SessionState,
 };
@@ -147,6 +148,68 @@ fn sends_a_message_and_follows_the_chat() {
 
     let log = app.0.lock().unwrap().log.join("\n");
     assert!(!log.contains("127.0.0.1") && !log.contains("notes") && !log.contains("KEY"), "{log}");
+}
+
+/// How long [`mobile_core::Chat::changed`] waits, if it ends within `limit`
+fn waits(chat: &Arc<mobile_core::Chat>, limit: Duration) -> Option<Duration> {
+    let (chat, start) = (chat.clone(), std::time::Instant::now());
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        now(chat.changed());
+        let _ = tell.send(start.elapsed());
+    });
+    told.recv_timeout(limit).ok()
+}
+
+#[test]
+fn the_host_tells_what_changed() {
+    let host = Host::new();
+    host.claude("notes", "idle");
+    let (link, app) = start(&host);
+    let row = app.row("notes", SessionState::Idle);
+    app.wait("watcher", |t| t.log.iter().any(|l| l == "watching").then_some(()));
+    let chat = link.chat(row.chat.clone().unwrap());
+    now(chat.refresh()).unwrap().unwrap();
+    // The watcher says once that it has the chat now, then nothing while nothing happens
+    while waits(&chat, Duration::from_secs(4)).is_some() {
+        assert_eq!(now(chat.refresh()), Ok(None));
+    }
+    // Somebody still waits (the call above); a reading does not wait for them
+    let start = std::time::Instant::now();
+    assert_eq!(now(chat.refresh()), Ok(None));
+    assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+
+    assert_eq!(now(link.send("notes".into(), row.pane.clone(), "Hello".into())), Ok(()));
+    let waited = waits(&chat, Duration::from_secs(3)).expect("told of the message");
+    assert!(waited < Duration::from_secs(2), "{waited:?}");
+    assert!(now(chat.refresh()).unwrap().is_some());
+
+    // A new session shows by itself, and nothing of the watcher stays behind
+    ok(host.tmux().args(["new-session", "-d", "-s", "later", "sh"]));
+    app.wait("new session", |t| t.rows.iter().any(|r| r.name == "later").then_some(()));
+    let running = host.running();
+    assert!(!running.is_empty());
+    link.close();
+    eventually("the watcher ends", || {
+        running.iter().all(|pid| !Command::new("kill").args(["-0", pid]).stderr(Stdio::null()).status().unwrap().success())
+    });
+}
+
+#[test]
+fn a_host_without_python_is_asked_instead() {
+    let host = Host::new();
+    host.claude("notes", "idle");
+    host.without("python3");
+    let (link, app) = start(&host);
+    let row = app.row("notes", SessionState::Idle);
+    app.wait("word about it", |t| t.log.iter().any(|l| l.starts_with("no watcher")).then_some(()));
+    let chat = link.chat(row.chat.clone().unwrap());
+    now(chat.refresh()).unwrap().unwrap();
+    for _ in 0..2 {
+        assert!(waits(&chat, Duration::from_secs(4)).is_some());
+        assert_eq!(now(chat.refresh()), Ok(None));
+    }
+    assert!(!app.0.lock().unwrap().log.iter().any(|l| l == "watching"));
 }
 
 #[test]

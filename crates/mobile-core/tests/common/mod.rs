@@ -53,7 +53,7 @@ impl Host {
         fs::write(dir.join("authorized_keys"), &key.public_key).unwrap();
         fs::write(dir.join("sshd_config"), format!(
             "Port {port}\nListenAddress 127.0.0.1\nHostKey {d}/hostkey\nHostKey {d}/hostkey_ecdsa\nPidFile none\nUsePAM no\nStrictModes no\n\
-             AuthorizedKeysFile {d}/authorized_keys\nPasswordAuthentication no\nSetEnv TMUX_TMPDIR={d}/tmux HOME={d}/home PATH={}\n", std::env::var("PATH").unwrap(), d = dir.display())).unwrap();
+             AuthorizedKeysFile {d}/authorized_keys\nPasswordAuthentication no\nSetEnv TMUX_TMPDIR={d}/tmux HOME={d}/home PATH={d}/bin:{}\n", std::env::var("PATH").unwrap(), d = dir.display())).unwrap();
         host_key(&dir, "ed25519", "hostkey");
         host_key(&dir, "ecdsa", "hostkey_ecdsa");
         let sshd = start_sshd(&dir, port);
@@ -121,6 +121,27 @@ impl Host {
             found.extend(children.lines().map(str::to_string));
         }
         found
+    }
+
+    /// Everything that runs on the connections
+    pub fn running(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut parents = self.serving();
+        while let Some(parent) = parents.pop() {
+            let out = Command::new("pgrep").args(["-P", &parent]).output().unwrap();
+            let children = String::from_utf8(out.stdout).unwrap();
+            parents.extend(children.lines().map(str::to_string));
+            found.extend(children.lines().map(str::to_string));
+        }
+        found
+    }
+
+    /// A program of this name that only fails
+    pub fn without(&self, program: &str) {
+        fs::create_dir_all(self.dir.join("bin")).unwrap();
+        let path = self.dir.join("bin").join(program);
+        fs::write(&path, "#!/bin/sh\nexit 127\n").unwrap();
+        ok(Command::new("chmod").arg("+x").arg(path));
     }
 
     pub fn signal_serving(&self, signal: &str) {

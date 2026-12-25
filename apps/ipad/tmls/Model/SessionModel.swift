@@ -162,7 +162,7 @@ final class SessionModel: Identifiable {
             do {
                 try await link.send(name: row.name, pane: row.pane, text: text)
                 set(message, .sent)
-                await readChat()
+                _ = await readChat()
             } catch ActError.Asks, ActError.NotConnected {
                 // Neither of them typed anything
                 set(message, .queued)
@@ -214,13 +214,18 @@ final class SessionModel: Identifiable {
     /// Reads on while a view shows the chat; ends with the view's task.
     func followChat() async {
         while !Task.isCancelled {
-            await readChat()
-            try? await Task.sleep(for: .seconds(1.5))
+            if await readChat(), let reader {
+                // The host tells when the chat grew
+                await reader.changed()
+            } else {
+                try? await Task.sleep(for: .seconds(1.5))
+            }
         }
     }
 
-    private func readChat() async {
-        guard let id = row.chat, let link = host.link else { return }
+    /// False when it could not be read
+    private func readChat() async -> Bool {
+        guard let id = row.chat, let link = host.link else { return false }
         if readerID != id {
             // Another conversation in the same session
             (reader, readerID) = (link.chat(id: id), id)
@@ -230,10 +235,10 @@ final class SessionModel: Identifiable {
             // The host was connected again by hand
             (reader, readerLink) = (link.chat(id: id), link)
         }
-        guard let reader else { return }
+        guard let reader else { return false }
         let news: [ChatItem]?
-        do { news = try await reader.refresh() } catch { return }
-        guard readerID == id else { return }
+        do { news = try await reader.refresh() } catch { return false }
+        guard readerID == id else { return true }
         if let items = news {
             chat = ChatBlock.blocks(of: items)
             // One message in the chat stands for one that was sent. The first time the chat is
@@ -247,6 +252,7 @@ final class SessionModel: Identifiable {
             _ = saveOutgoing()
         }
         chatLoaded = true
+        return true
     }
 }
 
