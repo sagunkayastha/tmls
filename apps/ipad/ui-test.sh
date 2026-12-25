@@ -107,7 +107,7 @@ claude laptop notes-cli idle
 claude laptop web-page menu
 # Its chat is only for this part
 [ "$part" != Tables ] || claude desk garden tables
-[ "$part" != Motion ] || claude desk library long
+case $part in Film|Motion|Upright|Places) claude desk library long ;; esac
 # A connection is a monitor process and its child: only killing both drops it
 below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }
 ( while [ ! -e "$d/drop" ]; do sleep 0.2; done
@@ -130,7 +130,7 @@ export TEST_RUNNER_TMLS_DESK=$(ssh-keygen -lf "$d/desk/hostkey.pub" | cut -d' ' 
 export TEST_RUNNER_TMLS_LAPTOP=$(ssh-keygen -lf "$d/laptop/hostkey.pub" | cut -d' ' -f2)
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
-if [ "$part" = Motion ]; then
+if [ "$part" = Film ] || [ "$part" = Places ] || [ "$part" = Motion ] || [ "$part" = Upright ]; then
   # No recording of it all: it would cost the short ones their frames
   video=
   ( films=0
@@ -201,9 +201,15 @@ failed=0
 # Diagnostics and Xcode's own recording cost minutes; our pictures, recording and log are enough
 xcodebuild test-without-building -xctestrun "$tests" -destination "$target" -only-testing "tmlsUITests/LookTests/test$part" \
   -resultBundlePath "$d/result.xcresult" -collect-test-diagnostics never -parallel-testing-enabled NO \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 >"$d/test.log" 2>&1 || failed=1
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 >"$d/test.log" 2>&1 &
+tests_run=$!
+# The job itself has 25 minutes, and what it has not handed over by then is lost
+( sleep 1080; echo "stopped after 18 minutes" >>"$d/shots/stopped.txt"; kill -INT $tests_run; sleep 20; kill -KILL $tests_run ) >/dev/null 2>&1 &
+pids="$pids $!"
+wait $tests_run || failed=1
 grep -E "Running tests|Test Suite 'LookTests' started" "$d/test.log" || true
 [ -z "$video" ] || { kill -INT $video && wait $video; } || true
+echo "tests over after $SECONDS s"
 if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"

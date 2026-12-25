@@ -9,7 +9,7 @@
 name: ipad
 on:
   push:
-    branches: [ipad]
+    branches: [ipad, ipad-smooth]
 permissions:
   contents: read
 concurrency:
@@ -161,7 +161,8 @@ jobs:
       matrix:
         part: ${{ fromJSON(
           contains(github.event.head_commit.message, '[only Tables]') && '["Tables", "Start"]' ||
-          contains(github.event.head_commit.message, '[only Motion]') && '["Motion"]' ||
+          contains(github.event.head_commit.message, '[the moves]') && '["Film", "Motion", "Upright", "Places", "Smoke", "Terminal"]' ||
+          contains(github.event.head_commit.message, '[only Motion]') && '["Film", "Motion", "Upright"]' ||
           contains(github.event.head_commit.message, '[only Start]') && '["Start"]' ||
           contains(github.event.head_commit.message, '[only Question]') && '["Question"]' ||
           contains(github.event.head_commit.message, '[short and Question, Start]') && '["Smoke", "Settings", "Question", "Start"]' ||

@@ -623,19 +623,26 @@ final class LookTests: XCTestCase {
 
     /// Three columns with a long one, and six: no text over another, none outside, the width used
     /// How much work the moves are, with a long chat: MotionMeter writes it, `motion.py` reads it
-    func testMotion() throws {
-        app.launchEnvironment["TMLS_MEASURE"] = folder.path()
-        try connect("motion")
-        openSession("library")
-        appears(text("All 100 shelves are sorted"), "the end of the long chat")
-        appears(app.buttons["Approve"], "the question")
-        if onScreen(any("look")) { any("listButton").tap() }
-        hideKeyboard()
-        Thread.sleep(forTimeInterval: 2)
-        try shot("chat")
+    func testMotion() throws { try measure(.landscapeLeft, "flat") }
+    func testUpright() throws { try measure(.portrait, "upright") }
+
+    /// Short recordings of the side bar, and of a plain box to tell what the recording loses
+    func testFilm() throws {
+        try longChat("film")
         try film("box") { try phase("film box") }
         try film("long-button") { try phase("film button long") }
         try film("long-finger") { try finger("long") }
+        openSession("api-refactor")
+        if onScreen(any("look")) { any("listButton").tap() }
+        Thread.sleep(forTimeInterval: 2)
+        try film("short-button") { try phase("film button short") }
+        try film("short-finger") { try finger("short") }
+        try phase("end")
+    }
+
+    /// Where the chat stands while a panel is held, beside and under the files, and while reading
+    func testPlaces() throws {
+        try longChat("places")
         try film("long-hold") {
             try phase("finger hold")
             let middle = any("chat").frame.midX
@@ -649,14 +656,6 @@ final class LookTests: XCTestCase {
             XCTAssertFalse(onScreen(any("look")))
             XCTAssertEqual(any("chat").frame.midX, middle, accuracy: 1)
         }
-        openSession("api-refactor")
-        if onScreen(any("look")) { any("listButton").tap() }
-        Thread.sleep(forTimeInterval: 2)
-        try film("short-button") { try phase("film button short") }
-        try film("short-finger") { try finger("short") }
-        openSession("library")
-        if onScreen(any("look")) { any("listButton").tap() }
-        Thread.sleep(forTimeInterval: 2)
         try film("files-width") {
             try phase("files width")
             any("filesButton").tap()
@@ -697,48 +696,61 @@ final class LookTests: XCTestCase {
             any("latest").tap()
             XCTAssertEqual(line.frame.maxY, end, accuracy: 1)
         }
-        for (way, name) in [(UIDeviceOrientation.landscapeLeft, "flat"), (.portrait, "upright")] {
-            XCUIDevice.shared.orientation = way
-            Thread.sleep(forTimeInterval: 3)
-            try phase("move \(name)", within: 120)
-            try phase("finger \(name)")
-            for _ in 0..<3 {
-                slide(from: 0.3, to: 0.75)
-                slide(from: 0.7, to: 0.25)
-            }
-            for _ in 0..<3 {
-                slide(from: 0.8, to: 0.35)
-                XCTAssertTrue(onScreen(any("closeFiles")), "no files after the slide \(name)")
-                slide(from: 0.3, to: 0.85)
-                XCTAssertFalse(onScreen(any("closeFiles")), "files still open \(name)")
-            }
-            XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
-            try shot("after-\(name)")
-            try phase("keyboard \(name)")
-            let reference = text("All 100 shelves are sorted")
-            XCTAssertTrue(reference.exists)
-            let endY = reference.frame.maxY
-            for _ in 0..<2 {
-                any("message").tap()
-                Thread.sleep(forTimeInterval: 1.5)
-                hideKeyboard()
-                Thread.sleep(forTimeInterval: 1.5)
-                XCTAssertEqual(reference.frame.maxY, endY, accuracy: 1, "chat moved after keyboard dismissal \(name)")
-                XCTAssertLessThanOrEqual(reference.frame.maxY, any("question").frame.minY, "chat behind question \(name)")
-            }
-            try phase("card \(name)")
-            for _ in 0..<2 {
-                app.buttons["Approve"].tap()
-                XCTAssertTrue(app.buttons["Approve"].waitForNonExistence(timeout: 20), "the answer")
-                Thread.sleep(forTimeInterval: 2)
-                any("message").tap()
-                any("message").typeText("Ask me")
-                app.buttons["Send"].tap()
-                hideKeyboard()
-                appears(app.buttons["Approve"], "the question again", within: 40)
-                Thread.sleep(forTimeInterval: 2)
-            }
+        try phase("end")
+    }
+
+    private func longChat(_ part: String) throws {
+        app.launchEnvironment["TMLS_MEASURE"] = folder.path()
+        try connect(part)
+        openSession("library")
+        appears(text("All 100 shelves are sorted"), "the end of the long chat")
+        appears(app.buttons["Approve"], "the question")
+        if onScreen(any("look")) { any("listButton").tap() }
+        hideKeyboard()
+        Thread.sleep(forTimeInterval: 2)
+        try shot("chat")
+    }
+
+    private func measure(_ way: UIDeviceOrientation, _ name: String) throws {
+        try longChat("motion-\(name)")
+        XCUIDevice.shared.orientation = way
+        Thread.sleep(forTimeInterval: 3)
+        try phase("move \(name)", within: 120)
+        try phase("finger \(name)")
+        for _ in 0..<3 {
+            slide(from: 0.3, to: 0.75)
+            slide(from: 0.7, to: 0.25)
         }
+        for _ in 0..<3 {
+            slide(from: 0.8, to: 0.35)
+            XCTAssertTrue(onScreen(any("closeFiles")), "no files after the slide \(name)")
+            slide(from: 0.3, to: 0.85)
+            XCTAssertFalse(onScreen(any("closeFiles")), "files still open \(name)")
+        }
+        XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
+        try phase("keyboard \(name)")
+        try shot("after-\(name)")
+        let reference = text("All 100 shelves are sorted")
+        XCTAssertTrue(reference.exists)
+        let endY = reference.frame.maxY
+        for _ in 0..<2 {
+            any("message").tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            hideKeyboard()
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertEqual(reference.frame.maxY, endY, accuracy: 1, "chat moved after keyboard dismissal \(name)")
+            XCTAssertLessThanOrEqual(reference.frame.maxY, any("question").frame.minY, "chat behind question \(name)")
+        }
+        try phase("card \(name)")
+        app.buttons["Approve"].tap()
+        XCTAssertTrue(app.buttons["Approve"].waitForNonExistence(timeout: 20), "the answer")
+        Thread.sleep(forTimeInterval: 2)
+        any("message").tap()
+        any("message").typeText("Ask me")
+        app.buttons["Send"].tap()
+        hideKeyboard()
+        appears(app.buttons["Approve"], "the question again", within: 40)
+        Thread.sleep(forTimeInterval: 2)
         try phase("end")
     }
 
@@ -893,6 +905,27 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(run("stty size", "restored-grid"), full)
         XCTAssertEqual(any("terminal").frame.width, fullWidth, accuracy: 1)
+
+        // How many new sizes a program on the host gets while the files come and go under a slow finger.
+        // Written down, not judged: each one makes it draw anew, also in another window on the same session.
+        try """
+        import signal, time
+        sizes = []
+        signal.signal(signal.SIGWINCH, lambda *a: sizes.append(time.time()))
+        end = time.time() + 45
+        while time.time() < end:
+            time.sleep(0.01)
+        print(len(sizes), *(round(b - a, 2) for a, b in zip(sizes, sizes[1:])))
+        """.write(to: folder.appending(path: "sizes.py"), atomically: true, encoding: .utf8)
+        app.typeText("python3 \(folder.path())/sizes.py > \(folder.path())/shots/terminal-sizes.txt\n")
+        Thread.sleep(forTimeInterval: 3)
+        let (left, right) = (app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.3)), app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3)))
+        right.press(forDuration: 0.02, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.2)
+        Thread.sleep(forTimeInterval: 2)
+        left.press(forDuration: 0.02, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.2)
+        for _ in 0..<600 where (read("shots/terminal-sizes.txt") ?? "").isEmpty { Thread.sleep(forTimeInterval: 0.1) }
+        if onScreen(any("closeFiles")) { any("closeFiles").tap() }
+        Thread.sleep(forTimeInterval: 1)
 
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 3)
