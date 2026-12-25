@@ -2,6 +2,7 @@
 #   {"list": TEXT}   the text client-core's LISTING_SCRIPT prints, made with far fewer processes
 #   {"beat": CLOCK}  the last list still holds, at this time
 #   {"chat": ID}     this conversation's file has grown
+#   {"slow": NAME}   this program does not come back; the list goes on without it
 #   {"screen": PANE, "text": TEXT}   the last block on this Claude's screen, from its dot on
 # Reads from stdin: {"screens": [PANE, ...]} whose blocks to send, {"chats": [ID, ...]} which conversations to watch, or {"now": 1} for a list.
 # It ends with its stdin. It only reads. argv[1]: the agents' process names, with | between them.
@@ -13,13 +14,31 @@ SESSIONS = os.path.join(CLAUDE, "sessions")
 LOOK = 3.0  # tmux is asked this often
 SOFT = 10.0  # a change of screens and output times only waits this long
 READ = 0.4  # a screen that is read along
+LIMIT = 4.0  # for one program: on a busy Mac ps or tmux may hang
 BEAT = 10.0  # a line this often in any case: the app sees that the watcher lives
 MARK = "tmls-%d-%d " % (os.getpid(), time.time_ns())
 
 
+class Slow(Exception):
+    pass
+
+
+slow = set()
+
+
 def run(*argv):
-    ran = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    return ran.returncode, ran.stdout.decode(errors="replace")
+    ran = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    try:
+        out = ran.communicate(timeout=LIMIT)[0]
+    except subprocess.TimeoutExpired:
+        # Not waited for: what hangs in the kernel does not end now
+        ran.kill()
+        if argv[0] not in slow:
+            slow.add(argv[0])
+            say(slow=argv[0])
+        raise Slow
+    slow.discard(argv[0])
+    return ran.returncode, out.decode(errors="replace")
 
 
 def say(**what):
@@ -72,7 +91,7 @@ class Changes:
 class Tmux:
     def __init__(self):
         self.windows, self.panes, self.error, self.screens = [], [], None, {}
-        self.known, self.known_at = {}, 0
+        self.known, self.known_at, self.no_ps_before = {}, 0, 0
 
     def look(self, claude):
         code, out = run("tmux", "-u", "list-windows", "-a", "-F",
@@ -106,8 +125,13 @@ class Tmux:
             self.known, self.known_at = {}, time.monotonic()
         key = (pane, command)
         if key not in self.known:
-            rows = [row.split() for row in run("ps", "-e", "-o", "tty=,tpgid=,pgid=,args=")[1].splitlines()]
             self.known[key] = command
+            if time.monotonic() < self.no_ps_before:
+                return command  # it hung a moment ago: once is enough for all panes
+            try:
+                rows = [row.split() for row in run("ps", "-e", "-o", "tty=,tpgid=,pgid=,args=")[1].splitlines()]
+            except Slow:
+                rows, self.no_ps_before = [], time.monotonic() + 30
             for row in rows:
                 if len(row) > 3 and row[0] == tty.replace("/dev/", "", 1) and row[1] == row[2]:
                     word = row[3]
@@ -194,19 +218,26 @@ def main():
     chats, sizes, orders = [], {}, b""
     screens, blocks, read_at = [], {}, 0
     sent, sent_at, listed_at, look_at, now = None, 0, 0, 0, True
-    files = claude.files()
+    files, fresh = claude.files(), False
     while True:
         clock = time.monotonic()
         if clock >= look_at or now:
             changes.watch(SESSIONS, 0x8 | 0x80 | 0x200)
             files = claude.files()
-            tmux.look(files)
-            look_at = clock + LOOK
+            try:
+                tmux.look(files)
+                fresh = True
+            except Slow:
+                # No list and no beat: what was sent may be wrong by now
+                fresh = False
+            look_at = time.monotonic() + LOOK
         # What was done or said, then how it looks
         times = [line.rsplit(":", 1) for line in tmux.windows]
         hard = ([t[0] for t in times], tmux.panes, tmux.error, files)
         soft = (tmux.windows, tmux.screens)
-        if now or sent is None or hard != sent[0] or (soft != sent[1] and clock - listed_at >= SOFT):
+        if not fresh:
+            pass
+        elif now or sent is None or hard != sent[0] or (soft != sent[1] and clock - listed_at >= SOFT):
             lines = [str(int(time.time()))]
             if tmux.error is not None:
                 lines.append("tmux-error " + tmux.error.strip())
@@ -236,11 +267,14 @@ def main():
 
         if screens and clock >= read_at:
             for pane in screens:
-                text = block(pane)
+                try:
+                    text = block(pane)
+                except Slow:
+                    break
                 if blocks.get(pane) != text:
                     say(screen=pane, text=text)
                     blocks[pane] = text
-            read_at = clock + READ
+            read_at = time.monotonic() + READ
         wait = max(0, (min(look_at, read_at) if screens else look_at) - time.monotonic())
         ready = select.select([0] + ([changes.fd] if changes.fd is not None else []), [], [],
                               wait if changes.fd is not None else min(wait, 0.5))[0]

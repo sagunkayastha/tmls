@@ -139,9 +139,14 @@ impl Host {
 
     /// A program of this name that only fails
     pub fn without(&self, program: &str) {
+        self.instead(program, "exit 127");
+    }
+
+    /// A program of this name that does this
+    pub fn instead(&self, program: &str, script: &str) {
         fs::create_dir_all(self.dir.join("bin")).unwrap();
         let path = self.dir.join("bin").join(program);
-        fs::write(&path, "#!/bin/sh\nexit 127\n").unwrap();
+        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
         ok(Command::new("chmod").arg("+x").arg(path));
     }
 

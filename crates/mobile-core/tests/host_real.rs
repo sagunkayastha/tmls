@@ -236,6 +236,23 @@ fn a_host_without_python_is_asked_instead() {
     assert!(!app.0.lock().unwrap().log.iter().any(|l| l == "watching"));
 }
 
+/// On a busy Mac `ps` or tmux may not come back for a long time
+#[test]
+fn a_program_that_hangs_does_not_stop_the_list() {
+    let host = Host::new();
+    let (link, app) = start(&host);
+    app.wait("watcher", |t| t.log.iter().any(|l| l == "watching").then_some(()));
+    host.instead("ps", "exec sleep 600");
+    assert_eq!(now(link.start_session("~".into(), Some("fresh".into()), vec![])), Ok("fresh".into()));
+    let since = std::time::Instant::now();
+    let listed = || app.0.lock().unwrap().rows.iter().any(|r| r.name == "fresh");
+    while !listed() && since.elapsed() < Duration::from_secs(70) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(listed() && since.elapsed() < Duration::from_secs(9), "{:?}, {:?}", since.elapsed(), app.0.lock().unwrap().log);
+    app.wait("word about it", |t| t.log.iter().any(|l| l == "the host is slow: ps").then_some(()));
+}
+
 #[test]
 fn a_dropped_connection_comes_back_by_itself() {
     let host = Host::new();

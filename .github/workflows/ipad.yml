@@ -53,7 +53,7 @@ jobs:
           path: ${{ runner.temp }}/result
 
   mac-host:
-    if: contains(github.event.head_commit.message, '[full]')
+    if: contains(github.event.head_commit.message, '[full]') || contains(github.event.head_commit.message, '[and the Mac host]')
     runs-on: xcode-27
     timeout-minutes: 20
     continue-on-error: true

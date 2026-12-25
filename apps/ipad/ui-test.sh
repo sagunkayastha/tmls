@@ -149,6 +149,21 @@ video=$!
     n=$((n + 1))
   done ) &
 pids="$pids $!"
+# Whether this Mac's own programs hang, as the app's watcher would find them: one line for each
+# that took 2 s and more, and one at the end of each minute
+( export TMUX_TMPDIR=$d/desk/tmux
+  timed() {
+    local from=$(date +%s) one
+    "$@" >/dev/null 2>&1 & one=$!
+    for _ in $(seq 300); do kill -0 $one 2>/dev/null || break; sleep 0.1; done
+    if kill -0 $one 2>/dev/null; then kill -KILL $one; echo "$(date +%T) $1 HUNG 30 s"
+    elif [ $(($(date +%s) - from)) -ge 2 ]; then echo "$(date +%T) $1 took $(($(date +%s) - from)) s"; fi
+  }
+  while true; do
+    for _ in $(seq 20); do timed ps -e -o tty=,tpgid=,pgid=,args=; timed tmux list-panes -a; timed python3 -c 1; sleep 2; done
+    echo "$(date +%T) looked, load $(sysctl -n vm.loadavg)"
+  done >>"$d/shots/slow.txt" 2>&1 ) &
+pids="$pids $!"
 failed=0
 # Diagnostics and Xcode's own recording cost minutes; our pictures, recording and log are enough
 xcodebuild test-without-building -xctestrun "$tests" -destination "$target" -only-testing "tmlsUITests/LookTests/test$part" \
@@ -164,7 +179,7 @@ if [ $failed = 1 ]; then
     echo "== $h"
     TMUX_TMPDIR=$d/$h/tmux tmux list-panes -a -F '#{session_name} #{session_created} #{pane_current_command} #{pane_dead}' || true
   done >"$d/shots/hosts.txt" 2>&1
-  { date +%s; ps -A -o pid,ppid,etime,stat,args | grep -E "[w]atch|[t]mux|[p]ython3 -|sshd:" | cut -c1-150; echo; tail -80 "$d/sshd.log"; } >>"$d/shots/hosts.txt" 2>&1 || true
+  { date +%s; ps -A -o pid,ppid,etime,stat,args | grep -E "[w]atch|[t]mux|[p]ython|[p]s -e|sshd:" | cut -c1-150; echo; tail -80 "$d/sshd.log"; } >>"$d/shots/hosts.txt" 2>&1 || true
   exit 1
 fi
 grep -q "Executed 1 test, with 0 failures" "$d/test.log" || { echo "not exactly one test"; cp "$d/test.log" "$d/shots/"; exit 1; }

@@ -1057,6 +1057,9 @@ async fn watch_host(
                                 tell(name, crate::writing::reply(block));
                             }
                             continue;
+                        } else if let Some(program) = said["slow"].as_str() {
+                            listener.log(format!("the host is slow: {program}"));
+                            continue;
                         } else {
                             shared.grown(said["chat"].as_str());
                             continue;
