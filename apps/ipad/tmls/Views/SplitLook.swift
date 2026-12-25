@@ -123,7 +123,7 @@ struct SessionRowView: View {
                     Text(session.row.name)
                         .fontWeight(session.row.unread || session.row.state == .waiting ? .semibold : .medium)
                     Spacer(minLength: 8)
-                    Text(session.hostLabel).font(.footnote).foregroundStyle(.secondary)
+                    if let host = session.hostLabel { Text(host).font(.footnote).foregroundStyle(.secondary) }
                 }
                 .lineLimit(1)
                 Text(session.summary)
@@ -152,7 +152,8 @@ extension SessionModel {
 
     /// Under the name in the bar
     var subtitle: String {
-        var words = "\(row.agent?.capitalized ?? "Shell") on \(hostLabel)"
+        var words = row.agent?.capitalized ?? "Shell"
+        if let hostLabel { words += " on \(hostLabel)" }
         if let context = row.context { words += ", context \(context) %" }
         return words
     }
@@ -168,7 +169,7 @@ struct HostProblemRow: View {
         Button { showsDetail = true } label: {
             Label {
                 VStack(alignment: .leading) {
-                    Text(host.label)
+                    Text(host.shortName.prefix(1).uppercased() + host.shortName.dropFirst())
                     Text(problem.title).font(.subheadline).foregroundStyle(.secondary)
                 }
             } icon: {

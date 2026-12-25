@@ -90,14 +90,14 @@ private struct HostEditor: View {
     var body: some View {
         Form {
             Section {
-                field("Name", "optional", $address.name)
+                field("Name", host?.ownName ?? "optional", $address.name)
                 field("Host", "name or address", $address.host).keyboardType(.URL)
                 field("Second address", "optional", Binding(get: { address.second ?? "" }, set: { address.second = $0 }))
                     .keyboardType(.URL)
                 field("Port", "22", $port).keyboardType(.numberPad)
                 field("User", "user name", $address.user)
             } footer: {
-                Text("The second address is the same computer in your private network, for when it does not answer at the first.")
+                Text("The name stands beside sessions when they are on more than one computer. The second address is the same computer in your private network, for when it does not answer at the first.")
             }
             if let host {
                 Section {

@@ -865,6 +865,11 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func groupFiles(folder: String) async throws  -> GroupFiles
     
     /**
+     * What the computer calls itself, without its domain
+     */
+    func hostName() async throws  -> String
+    
+    /**
      * Stops Claude's turn. True when it was sent: only while Claude works, because the same key
      * means No to a dialog.
      */
@@ -1071,6 +1076,25 @@ open func groupFiles(folder: String)async throws  -> GroupFiles  {
             completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeGroupFiles_lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
+     * What the computer calls itself, without its domain
+     */
+open func hostName()async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_host_name(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
             errorHandler: FfiConverterTypeActError_lift
         )
 }
@@ -4383,6 +4407,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_group_files() != 34719) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_host_name() != 31614) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_interrupt() != 23154) {

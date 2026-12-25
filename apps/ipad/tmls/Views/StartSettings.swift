@@ -12,7 +12,7 @@ struct StartSettings: View {
                 Picker("Main session", selection: $main) {
                     Text("None").tag(SessionID?.none)
                     ForEach(choices, id: \.self) { id in
-                        Text("\(id.name) on \(app.host(id.host)?.label ?? "a removed host")").tag(SessionID?.some(id))
+                        Text("\(id.name) on \(app.host(id.host)?.shortName ?? "a removed host")").tag(SessionID?.some(id))
                     }
                 }
                 .accessibilityIdentifier("mainSession")
@@ -25,14 +25,14 @@ struct StartSettings: View {
                     Picker("Main session", selection: $groups[at].main) {
                         Text("By its name").tag(SessionID?.none)
                         ForEach(choices, id: \.self) { id in
-                            Text("\(id.name) on \(app.host(id.host)?.label ?? "a removed host")").tag(SessionID?.some(id))
+                            Text("\(id.name) on \(app.host(id.host)?.shortName ?? "a removed host")").tag(SessionID?.some(id))
                         }
                     }
                     .accessibilityIdentifier("Main \(at + 1)")
                     field("Sessions", "names, * for anything", $groups[at].sessions, at)
                     Picker("Host of the folder", selection: $groups[at].host) {
                         Text("None").tag(UUID?.none)
-                        ForEach(app.hosts) { Text($0.label).tag(UUID?.some($0.id)) }
+                        ForEach(app.hosts) { Text($0.shortName).tag(UUID?.some($0.id)) }
                     }
                     .accessibilityIdentifier("Folder host \(at + 1)")
                     field("Folder", "optional", $groups[at].folder, at)

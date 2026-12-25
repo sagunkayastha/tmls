@@ -64,7 +64,8 @@ final class SessionModel: Identifiable {
         if row.state == .waiting { look() }
     }
 
-    var hostLabel: String { host.label }
+    /// Only while there are sessions on more than one computer
+    var hostLabel: String? { host.nameInLists }
     var hostState: HostState { host.state }
     var isClaude: Bool { row.agent == "claude" }
     /// Chat and message box; other sessions have the terminal only

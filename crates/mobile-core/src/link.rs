@@ -494,6 +494,13 @@ impl HostLink {
         .await
     }
 
+    /// What the computer calls itself, without its domain
+    pub async fn host_name(&self) -> Result<String, ActError> {
+        let connection = self.shared.connection()?;
+        finish(async move { Ok(run(&connection, "uname -n", Vec::new(), ACT_LIMIT).await?.trim().split('.').next().unwrap_or_default().to_string()) })
+            .await
+    }
+
     /// Reads the four files about a group of sessions in `folder` on the host; `~/` in front is the home folder.
     pub async fn group_files(&self, folder: String) -> Result<GroupFiles, ActError> {
         let script = home::read_script(&folder).ok_or(ActError::BadInput)?;

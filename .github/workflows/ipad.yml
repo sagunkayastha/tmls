@@ -3,6 +3,9 @@
 # A push runs the core's tests, the .ipa and one short look in the simulator (Smoke). In the commit
 # text, "[full]" adds the core on a Mac and the four long parts, "[only Saved]" (or Start, Question,
 # Terminal) runs that part instead of Smoke.
+#
+# A GREEN RUN IS NOT A PASS: every job may fail without the run failing, because GitHub mails the
+# owner for each failed run. The job "results" says what is true, in its summary and in errors.txt.
 name: ipad
 on:
   push:
@@ -20,6 +23,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,11 +40,23 @@ jobs:
             apps/ipad/MobileCoreFFI
       - name: the committed Swift bindings are current
         run: git diff --exit-code --stat
+      - name: the true result
+        if: always()
+        id: result
+        run: |
+          mkdir -p "$RUNNER_TEMP/result" && echo "linux: ${{ job.status }}" > "$RUNNER_TEMP/result/linux.txt"
+          echo "ok=${{ job.status == 'success' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-linux
+          path: ${{ runner.temp }}/result
 
   mac-host:
     if: contains(github.event.head_commit.message, '[full]')
     runs-on: xcode-27
     timeout-minutes: 20
+    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,10 +65,22 @@ jobs:
       - run: command -v tmux || brew install -q tmux
       # A short path: tmux's socket has at most 104 bytes on a Mac
       - run: TMPDIR=/tmp cargo test --locked -p mobile-core --test host_real
+      - name: the true result
+        if: always()
+        id: result
+        run: |
+          mkdir -p "$RUNNER_TEMP/result" && echo "mac-host: ${{ job.status }}" > "$RUNNER_TEMP/result/mac-host.txt"
+          echo "ok=${{ job.status == 'success' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-mac-host
+          path: ${{ runner.temp }}/result
 
   ipa:
     runs-on: xcode-27
     timeout-minutes: 25
+    continue-on-error: true
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -67,12 +95,26 @@ jobs:
           name: tmls-ipa-unsigned
           path: ${{ runner.temp }}/ipa/tmls.ipa
           if-no-files-found: error
+      - name: the true result
+        if: always()
+        id: result
+        run: |
+          mkdir -p "$RUNNER_TEMP/result" && echo "ipa: ${{ job.status }}" > "$RUNNER_TEMP/result/ipa.txt"
+          echo "ok=${{ job.status == 'success' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-ipa
+          path: ${{ runner.temp }}/result
 
   simulator-build:
     runs-on: xcode-27
     timeout-minutes: 20
+    continue-on-error: true
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    outputs:
+      ok: ${{ steps.result.outputs.ok }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,11 +138,24 @@ jobs:
           path: ${{ runner.temp }}/products.tgz
           if-no-files-found: error
           retention-days: 3
+      - name: the true result
+        if: always()
+        id: result
+        run: |
+          mkdir -p "$RUNNER_TEMP/result" && echo "simulator-build: ${{ job.status }}" > "$RUNNER_TEMP/result/simulator-build.txt"
+          echo "ok=${{ job.status == 'success' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-simulator-build
+          path: ${{ runner.temp }}/result
 
   simulator:
     needs: simulator-build
+    if: needs.simulator-build.outputs.ok == 'true'
     runs-on: xcode-27
     timeout-minutes: 25
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -132,3 +187,44 @@ jobs:
         with:
           name: pictures-${{ matrix.part }}
           path: /tmp/tmls-ui/shots
+      - name: the true result
+        if: always()
+        id: result
+        run: |
+          mkdir -p "$RUNNER_TEMP/result" && echo "simulator-${{ matrix.part }}: ${{ job.status }}" > "$RUNNER_TEMP/result/simulator-${{ matrix.part }}.txt"
+          echo "ok=${{ job.status == 'success' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-simulator-${{ matrix.part }}
+          path: ${{ runner.temp }}/result
+
+  results:
+    needs: [linux, mac-host, ipa, simulator-build, simulator]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: result-*
+          path: results
+          merge-multiple: true
+      - name: errors.txt and the summary
+        run: |
+          mkdir -p results
+          # A job that ended without a word, by its time limit for one, has not passed
+          for job in linux ipa simulator-build; do
+            [ -e "results/$job.txt" ] || echo "$job: no result" > "results/$job.txt"
+          done
+          ls results/simulator-[!b]*.txt >/dev/null 2>&1 || echo "simulator: did not run" > results/simulator.txt
+          cat results/*.txt | sort > all.txt
+          if grep -qv ': success$' all.txt; then echo "NOT PASSED"; else echo "PASSED"; fi | cat - all.txt > errors.txt
+          cat errors.txt
+          sed 's/$/  /' errors.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: errors
+          path: errors.txt

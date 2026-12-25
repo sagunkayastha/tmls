@@ -290,6 +290,8 @@ fn reads_the_files_of_a_session() {
     let (link, app) = start(&host);
     app.wait("list", |t| t.states.contains(&HostState::Online).then_some(()));
     let folder = folder.to_str().unwrap().to_string();
+    let name = now(link.host_name()).unwrap();
+    assert!(!name.is_empty() && !name.contains(['.', '\n']), "{name:?}");
 
     let entries = now(link.folder(folder.clone())).unwrap();
     assert_eq!(entries.iter().map(|f| (f.path.clone(), f.folder)).collect::<Vec<_>>(),

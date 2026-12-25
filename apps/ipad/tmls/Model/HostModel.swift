@@ -36,9 +36,30 @@ final class HostModel: Identifiable {
         id = address.id
         self.address = address
         self.app = app
+        ownName = UserDefaults.standard.dictionary(forKey: "hostNames")?["\(id)"] as? String
     }
 
+    private func askName() {
+        guard let link else { return }
+        Task {
+            guard let name = try? await link.hostName(), !name.isEmpty, name != ownName, self.link === link else { return }
+            ownName = name
+            var names = UserDefaults.standard.dictionary(forKey: "hostNames") ?? [:]
+            names["\(id)"] = name
+            UserDefaults.standard.set(names, forKey: "hostNames")
+        }
+    }
+
+    /// For the settings only: it may be the address
     var label: String { address.label }
+    /// Everywhere else: the name the user gave it, or the one it gives itself. Never its address.
+    var shortName: String {
+        if !address.name.isEmpty { address.name } else if let ownName { ownName } else { "the computer" }
+    }
+    /// What it calls itself, as last heard
+    private(set) var ownName: String?
+    /// Beside a session: nothing while all sessions are on one computer
+    var nameInLists: String? { app.hosts.count { !$0.sessions.isEmpty } > 1 ? shortName : nil }
 
     /// A host key nobody has accepted yet
     var newKey: (key: String, fingerprint: String)? {
@@ -127,7 +148,10 @@ final class HostModel: Identifiable {
         guard generation == self.generation else { return }
         let cameUp = state == .online && self.state != .online
         self.state = state
-        if cameUp { app.readGroups() }
+        if cameUp {
+            app.readGroups()
+            askName()
+        }
     }
 
     fileprivate func writes(_ generation: Int, _ name: String, _ text: String) {

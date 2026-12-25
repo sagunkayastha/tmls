@@ -107,7 +107,7 @@ private struct OldestCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     StatusMark(state: .waiting)
-                    Text("\(session.row.name) on \(session.hostLabel)").foregroundStyle(.secondary)
+                    Text([session.row.name, session.hostLabel].compactMap(\.self).joined(separator: " on ")).foregroundStyle(.secondary)
                 }
                 if case let .permission(dialog) = session.asking {
                     Text(dialog.question).font(.title2.bold())
@@ -150,7 +150,7 @@ private struct BoardCard: View {
                     Text(session.row.state.words).font(.subheadline)
                 }
                 Text(session.row.name).font(.headline).lineLimit(1)
-                Text(session.hostLabel).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                if let host = session.hostLabel { Text(host).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                 Text(session.summary).font(.subheadline).lineLimit(2)
                 Spacer(minLength: 0)
             }

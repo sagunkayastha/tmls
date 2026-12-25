@@ -13,15 +13,15 @@ struct PageOrReason: View {
                 ContentUnavailableView {
                     Label(problem.title, systemImage: "wifi.exclamationmark")
                 } description: {
-                    Text("\(id.name) is on \(host.label). \(problem.detail)")
+                    Text("\(id.name) is on \(host.shortName). \(problem.detail)")
                 } actions: {
                     Button("Try again") { host.refresh() }
                 }
             } else if host.state == .online {
                 ContentUnavailableView("\(id.name) does not run", systemImage: "moon.zzz",
-                                       description: Text("\(host.label) has no session with this name now. The chat opens when it is back."))
+                                       description: Text("\(host.shortName) has no session with this name now. The chat opens when it is back."))
             } else {
-                ProgressView("Connecting to \(host.label)").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView("Connecting to \(host.shortName)").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else {
             ContentUnavailableView("Its host was removed", systemImage: "bubble.left",

@@ -94,7 +94,7 @@ final class GroupModel: Identifiable {
         let asked = settings
         guard !asked.folder.isEmpty, let id = asked.host else { return }
         guard let host = app.host(id) else { return problem = "Its host was removed." }
-        guard host.state == .online, let link = host.link else { return problem = "\(host.label) is not connected." }
+        guard host.state == .online, let link = host.link else { return problem = "\(host.shortName) is not connected." }
         do {
             let read = try await link.groupFiles(folder: asked.folder)
             // Not when the folder was changed meanwhile
@@ -111,7 +111,7 @@ final class GroupModel: Identifiable {
         let live = app.sessions.filter { $0.row.state == part.state && app.group(of: $0) === self }
         var lines = live.map { session in
             GroupLine(id: "\(session.id.host)/\(session.id.name)", title: session.row.name,
-                      detail: "\(session.summary), \(session.hostLabel)",
+                      detail: [session.summary, session.hostLabel].compactMap(\.self).joined(separator: ", "),
                       // A running session has always just said something
                       since: part == .running ? nil : session.row.quiet.map { Date.now.addingTimeInterval(-Double($0)) },
                       session: session.id, group: id)
