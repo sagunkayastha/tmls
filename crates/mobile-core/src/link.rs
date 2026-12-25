@@ -15,7 +15,7 @@ use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 
 use crate::chat::{Conversation, read_script};
 use crate::connection::{CHECK_LIMIT, Connection, RUNTIME, exec, quote, reach};
-use crate::{Asking, ChatItem, CloseReason, Dialog, GroupFiles, HostFile, Login, SessionFiles, dialog, files, home};
+use crate::{Asking, ChatItem, CloseReason, Dialog, GroupFiles, HostFile, Login, dialog, files, home};
 
 const LIST_EVERY: Duration = Duration::from_secs(5);
 const LIST_LIMIT: Duration = Duration::from_secs(20);
@@ -508,22 +508,15 @@ impl HostLink {
         finish(async move { Ok(home::parse(&run(&connection, &sh(&script), Vec::new(), CHAT_LIMIT).await?)) }).await
     }
 
-    /// The folder a session is in, and those of `paths` ([`Chat::paths`]) that are files now.
-    pub async fn session_files(&self, name: String, pane: Option<String>, paths: Vec<String>) -> Result<SessionFiles, ActError> {
+    /// Those of `paths` ([`Chat::paths`]) that are files now, newest first.
+    pub async fn session_files(&self, name: String, pane: Option<String>, paths: Vec<String>) -> Result<Vec<HostFile>, ActError> {
         let connection = self.shared.connection()?;
         finish(async move {
             let script = files::session_script(&tmux::pane_target(&key(&name), pane.as_deref()));
             let paths = paths.iter().filter(|p| !p.contains(['\n', '\0'])).map(|p| format!("{p}\n")).collect::<String>();
-            Ok(files::session_files(&run(&connection, &sh(&script), paths.into_bytes(), CHAT_LIMIT).await?))
+            Ok(files::listed(&run(&connection, &sh(&script), paths.into_bytes(), CHAT_LIMIT).await?))
         })
         .await
-    }
-
-    /// What is in a folder
-    pub async fn folder(&self, path: String) -> Result<Vec<HostFile>, ActError> {
-        let script = files::folder_script(&path).ok_or(ActError::BadInput)?;
-        let connection = self.shared.connection()?;
-        finish(async move { Ok(files::listed(&run(&connection, &sh(&script), Vec::new(), CHAT_LIMIT).await?)) }).await
     }
 
     /// What a path is that a session named. A relative one starts where the session is.

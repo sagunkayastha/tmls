@@ -120,18 +120,13 @@ final class SessionModel: Identifiable {
 
     // MARK: files
 
-    /// The folder it is in, and the files it changed or named
-    func files() async throws -> SessionFiles {
+    /// The files it changed or named, newest first
+    func files() async throws -> [HostFile] {
         guard let link = host.link else { throw ActError.NotConnected }
         // Its chat may not have been open yet
         if reader == nil, hasChat { _ = await readChat() }
         let named = await reader?.paths() ?? []
         return try await link.sessionFiles(name: row.name, pane: row.pane, paths: named)
-    }
-
-    func folder(_ path: String) async throws -> [HostFile] {
-        guard let link = host.link else { throw ActError.NotConnected }
-        return try await link.folder(path: path)
     }
 
     func find(_ path: String) async throws -> HostFile {

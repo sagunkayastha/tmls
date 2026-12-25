@@ -2,7 +2,6 @@ import Foundation
 
 /// A place in the files panel
 enum FileStop: Hashable {
-    case folder(String)
     case file(HostFile)
     /// As a reply wrote it: what it is, the host has to say
     case named(String)

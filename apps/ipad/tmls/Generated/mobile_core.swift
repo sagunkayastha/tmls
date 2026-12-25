@@ -855,11 +855,6 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func findFile(name: String, path: String) async throws  -> HostFile
     
     /**
-     * What is in a folder
-     */
-    func folder(path: String) async throws  -> [HostFile]
-    
-    /**
      * Reads the four files about a group of sessions in `folder` on the host; `~/` in front is the home folder.
      */
     func groupFiles(folder: String) async throws  -> GroupFiles
@@ -901,9 +896,9 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func send(name: String, pane: String?, text: String) async throws 
     
     /**
-     * The folder a session is in, and those of `paths` ([`Chat::paths`]) that are files now.
+     * Those of `paths` ([`Chat::paths`]) that are files now, newest first.
      */
-    func sessionFiles(name: String, pane: String?, paths: [String]) async throws  -> SessionFiles
+    func sessionFiles(name: String, pane: String?, paths: [String]) async throws  -> [HostFile]
     
     /**
      * False while the app is in the background: no list, no new connection
@@ -1038,25 +1033,6 @@ open func findFile(name: String, path: String)async throws  -> HostFile  {
             completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeHostFile_lift,
-            errorHandler: FfiConverterTypeActError_lift
-        )
-}
-    
-    /**
-     * What is in a folder
-     */
-open func folder(path: String)async throws  -> [HostFile]  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_mobile_core_fn_method_hostlink_folder(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(path)
-                )
-            },
-            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterSequenceTypeHostFile.lift,
             errorHandler: FfiConverterTypeActError_lift
         )
 }
@@ -1200,9 +1176,9 @@ open func send(name: String, pane: String?, text: String)async throws   {
 }
     
     /**
-     * The folder a session is in, and those of `paths` ([`Chat::paths`]) that are files now.
+     * Those of `paths` ([`Chat::paths`]) that are files now, newest first.
      */
-open func sessionFiles(name: String, pane: String?, paths: [String])async throws  -> SessionFiles  {
+open func sessionFiles(name: String, pane: String?, paths: [String])async throws  -> [HostFile]  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
@@ -1213,7 +1189,7 @@ open func sessionFiles(name: String, pane: String?, paths: [String])async throws
             pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
             completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeSessionFiles_lift,
+            liftFunc: FfiConverterSequenceTypeHostFile.lift,
             errorHandler: FfiConverterTypeActError_lift
         )
 }
@@ -2862,72 +2838,6 @@ public func FfiConverterTypeLook_lift(_ buf: RustBuffer) throws -> Look {
 }
 
 
-public struct SessionFiles: Equatable, Hashable {
-    /**
-     * Where the session is now
-     */
-    public var folder: String
-    /**
-     * What it changed or named, newest first
-     */
-    public var files: [HostFile]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * Where the session is now
-         */folder: String, 
-        /**
-         * What it changed or named, newest first
-         */files: [HostFile]) {
-        self.folder = folder
-        self.files = files
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension SessionFiles: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeSessionFiles: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SessionFiles {
-        return
-            try SessionFiles(
-                folder: FfiConverterString.read(from: &buf), 
-                files: FfiConverterSequenceTypeHostFile.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: SessionFiles, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.folder, into: &buf)
-        FfiConverterSequenceTypeHostFile.write(value.files, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeSessionFiles_lift(_ buf: RustBuffer) throws -> SessionFiles {
-    return try FfiConverterTypeSessionFiles.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeSessionFiles_lower(_ value: SessionFiles) -> RustBuffer {
-    return FfiConverterTypeSessionFiles.lower(value)
-}
-
-
 public struct SessionRow: Equatable, Hashable {
     public var name: String
     public var state: SessionState
@@ -4403,9 +4313,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_method_hostlink_find_file() != 12601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mobile_core_checksum_method_hostlink_folder() != 52039) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_mobile_core_checksum_method_hostlink_group_files() != 34719) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4430,7 +4337,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_method_hostlink_send() != 45486) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mobile_core_checksum_method_hostlink_session_files() != 21961) {
+    if (uniffi_mobile_core_checksum_method_hostlink_session_files() != 48449) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_set_active() != 52743) {

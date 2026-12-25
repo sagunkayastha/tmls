@@ -29,7 +29,7 @@ question about the folder in the terminal first.
 - [ ] The main session's name and "Overview" with its count are at the top of every page, also upright; Cmd-1 and Cmd-2 open them, Cmd-0 changes between the two, Cmd-[ and Cmd-] open the list and the files; all are in the list that comes while Cmd is held
 - [ ] Overview: the name of a half opens its main session. A tap on a line offers "Talk to" that session, with the line in the message box and not sent, and "Talk to agent" while its session runs
 - [ ] The list has Main (the two halves' main sessions), All and Waiting with its number; it starts with Main. Overview has a switch to the Board: a card for each session, the same three tabs, the oldest question large on top; the next start has the last one
-- [ ] Files: what the chat made or named, newest first, then its folder. A picture, a Markdown page, code and a PDF open in the panel; full screen; Share; a file name in a reply opens it. A large file waits for a tap
+- [ ] Files: what the chat made or named, newest first, nothing else. A picture, a Markdown page, code and a PDF open in the panel; full screen; Share; a file name in a reply opens it. A large file waits for a tap
 - [ ] The two halves have the same size, side by side or, upright, one above the other; at most three lines in a part, the others behind "more"
 - [ ] A line about a session opens it. A part that is old, or has no file, says so
 - [ ] While the chat is open the button to the overview shows how much waits, and nothing moves by itself

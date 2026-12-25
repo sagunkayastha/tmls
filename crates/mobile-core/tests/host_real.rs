@@ -293,21 +293,14 @@ fn reads_the_files_of_a_session() {
     let name = now(link.host_name()).unwrap();
     assert!(!name.is_empty() && !name.contains(['.', '\n']), "{name:?}");
 
-    let entries = now(link.folder(folder.clone())).unwrap();
-    assert_eq!(entries.iter().map(|f| (f.path.clone(), f.folder)).collect::<Vec<_>>(),
-        [(format!("{folder}/notes"), true), (format!("{folder}/map.png"), false)]);
-    assert_eq!(entries[1].size, 3000);
-    assert!(entries[1].modified > 1_700_000_000);
-    assert_eq!(now(link.folder("~/my shop".into())).unwrap(), entries);
-    assert_eq!(now(link.folder(format!("{folder}/notes"))).unwrap().len(), 2);
-
     let named = vec!["~/my shop/map.png".into(), format!("{folder}/notes/it's a plan.md"), "/no/such.txt".into(), folder.clone()];
     let files = now(link.session_files("no-session".into(), None, named)).unwrap();
-    assert_eq!(files.files.len(), 2, "{files:?}");
-    assert!(files.folder.starts_with('/'));
+    assert_eq!(files.len(), 2, "{files:?}");
+    let on_list = files.iter().find(|f| f.path.ends_with("/map.png")).unwrap();
+    assert_eq!((on_list.size, on_list.modified > 1_700_000_000), (3000, true));
 
     let map = now(link.find_file("no-session".into(), "~/my shop/map.png".into())).unwrap();
-    assert_eq!((map.path.as_str(), map.size, map.folder), (entries[1].path.as_str(), 3000, false));
+    assert_eq!((map.path.as_str(), map.size, map.folder), (on_list.path.as_str(), 3000, false));
     assert_eq!(now(link.find_file("no-session".into(), "/no/such.txt".into())), Err(ActError::NotThere));
 
     // In pieces, every byte as it is

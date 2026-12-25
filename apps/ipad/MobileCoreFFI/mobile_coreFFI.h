@@ -418,11 +418,6 @@ void uniffi_mobile_core_fn_method_hostlink_close(uint64_t ptr, RustCallStatus *_
 uint64_t uniffi_mobile_core_fn_method_hostlink_find_file(uint64_t ptr, RustBuffer name, RustBuffer path
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_FOLDER
-#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_FOLDER
-uint64_t uniffi_mobile_core_fn_method_hostlink_folder(uint64_t ptr, RustBuffer path
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_GROUP_FILES
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_GROUP_FILES
 uint64_t uniffi_mobile_core_fn_method_hostlink_group_files(uint64_t ptr, RustBuffer folder
@@ -904,12 +899,6 @@ uint16_t uniffi_mobile_core_checksum_method_hostlink_close(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FIND_FILE
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FIND_FILE
 uint16_t uniffi_mobile_core_checksum_method_hostlink_find_file(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FOLDER
-#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FOLDER
-uint16_t uniffi_mobile_core_checksum_method_hostlink_folder(void
     
 );
 #endif

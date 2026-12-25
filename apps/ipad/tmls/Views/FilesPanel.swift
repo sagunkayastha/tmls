@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The files of the open session: what it changed or named, then the folder it is in. A tap opens
-/// one here. Nothing is read before it is wanted, and nothing is ever written.
+/// The files of the open chat: what it changed or named, newest first. A tap opens one here. Nothing is read before it is wanted, and nothing is ever written.
 struct FilesPanel: View {
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
@@ -51,31 +50,20 @@ private struct PanelBar: ToolbarContent {
 private struct SessionFilesView: View {
     let session: SessionModel
     @Environment(WindowModel.self) private var window
-    @State private var found: SessionFiles?
-    @State private var entries: [HostFile] = []
+    @State private var files: [HostFile]?
     @State private var problem: String?
-    @State private var all = false
-    private static let few = 12
 
     var body: some View {
         List {
             if let problem { Text(problem).font(.subheadline) }
-            if let found {
-                Section("Changed or named by \(session.row.name)") {
-                    if found.files.isEmpty { Text("None yet").foregroundStyle(.secondary) }
-                    ForEach(all ? found.files : Array(found.files.prefix(Self.few)), id: \.path) { FileRow(file: $0, showsFolder: true) }
-                    if found.files.count > Self.few {
-                        Button(all ? "Show less" : "\(found.files.count - Self.few) more") { withAnimation(.smooth) { all.toggle() } }
-                    }
-                }
-                Section {
-                    ForEach(entries, id: \.path) { FileRow(file: $0, showsFolder: false) }
-                } header: {
-                    Text(found.folder).textCase(nil).lineLimit(1).truncationMode(.head)
-                }
+            ForEach(files ?? [], id: \.path) { FileRow(file: $0) }
+        }
+        .overlay {
+            if files == nil, problem == nil { ProgressView() }
+            if files?.isEmpty == true {
+                ContentUnavailableView("No files yet", systemImage: "doc", description: Text("What this chat makes, changes or names comes up here."))
             }
         }
-        .overlay { if found == nil, problem == nil { ProgressView() } }
         .refreshable { await load() }
         // Each time it opens: Claude may have written more
         .task(id: window.showsFiles) { if window.showsFiles { await load() } }
@@ -84,8 +72,7 @@ private struct SessionFilesView: View {
     private func load() async {
         do {
             let new = try await session.files()
-            let inside = try await session.folder(new.folder)
-            withAnimation(found == nil ? nil : .smooth) { (found, entries, problem) = (new, inside, nil) }
+            withAnimation(files == nil ? nil : .smooth) { (files, problem) = (new, nil) }
         } catch is CancellationError {
         } catch {
             problem = SessionModel.words(for: error)
@@ -93,44 +80,18 @@ private struct SessionFilesView: View {
     }
 }
 
-private struct FolderView: View {
-    let path: String
-    let session: SessionModel
-    @State private var entries: [HostFile]?
-    @State private var problem: String?
-
-    var body: some View {
-        List {
-            if let problem { Text(problem).font(.subheadline) }
-            ForEach(entries ?? [], id: \.path) { FileRow(file: $0, showsFolder: false) }
-        }
-        .overlay {
-            if entries == nil, problem == nil { ProgressView() }
-            if entries?.isEmpty == true { ContentUnavailableView("Nothing in here", systemImage: "folder") }
-        }
-        .refreshable { await load() }
-        .task { await load() }
-    }
-
-    private func load() async {
-        do { (entries, problem) = (try await session.folder(path), nil) } catch { problem = SessionModel.words(for: error) }
-    }
-}
-
 private struct FileRow: View {
     let file: HostFile
-    let showsFolder: Bool
 
     var body: some View {
-        NavigationLink(value: file.folder ? FileStop.folder(file.path) : .file(file)) {
+        NavigationLink(value: FileStop.file(file)) {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(file.name).lineLimit(2)
-                    if !file.folder { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 }
             } icon: {
-                Image(systemName: file.folder ? "folder.fill" : FileKind(name: file.name).symbol)
-                    .foregroundStyle(file.folder ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                Image(systemName: FileKind(name: file.name).symbol).foregroundStyle(.secondary)
             }
         }
         .accessibilityIdentifier("file \(file.name)")
@@ -140,11 +101,11 @@ private struct FileRow: View {
         let age = Date(timeIntervalSince1970: Double(file.modified)).formatted(.relative(presentation: .named))
         let words = [age, Int64(file.size).formatted(.byteCount(style: .file))]
         let folder = ((file.path as NSString).deletingLastPathComponent as NSString).lastPathComponent
-        return ((showsFolder && !folder.isEmpty ? [folder] : []) + words).joined(separator: ", ")
+        return ((folder.isEmpty ? [] : [folder]) + words).joined(separator: ", ")
     }
 }
 
-/// One page of the panel: a folder, a file, or what a link in a reply leads to
+/// One page of the panel: a file, or what a link in a reply leads to
 private struct StopView: View {
     let stop: FileStop
     let session: SessionModel
@@ -157,17 +118,11 @@ private struct StopView: View {
     var body: some View {
         Group {
             switch stop {
-            case let .folder(path):
-                FolderView(path: path, session: session)
             case let .file(file):
                 FileView(file: file, session: session, local: $local)
             case let .named(path):
                 if let found {
-                    if found.folder {
-                        FolderView(path: found.path, session: session)
-                    } else {
-                        FileView(file: found, session: session, local: $local)
-                    }
+                    FileView(file: found, session: session, local: $local)
                 } else if let problem {
                     ContentUnavailableView {
                         Label("Cannot open it", systemImage: "questionmark.folder")
@@ -188,13 +143,16 @@ private struct StopView: View {
 
     private var path: String {
         switch stop {
-        case let .folder(path), let .named(path): path
+        case let .named(path): path
         case let .file(file): file.path
         }
     }
 
     private func find(_ path: String) async {
         problem = nil
-        do { found = try await session.find(path) } catch { problem = SessionModel.words(for: error) }
+        do {
+            let file = try await session.find(path)
+            if file.folder { problem = "This is a folder, not a file." } else { found = file }
+        } catch { problem = SessionModel.words(for: error) }
     }
 }
