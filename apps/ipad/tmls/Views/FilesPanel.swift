@@ -20,7 +20,8 @@ struct FilesPanel: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { PanelBar(window: window) }
             .navigationDestination(for: FileStop.self) { stop in
-                if let session = app.session(window.open) { StopView(stop: stop, session: session) }
+                // A link can put another file in the same place: a new page, not the old one's content
+                if let session = app.session(window.open) { StopView(stop: stop, session: session).id(stop) }
             }
         }
         .accessibilityElement(children: .contain)
