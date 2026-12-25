@@ -152,25 +152,11 @@ private struct OverviewButton: View {
 
     var body: some View {
         let here = window.overviewIsOpen
-        let count = app.waitingCount
+        // No count here: that is on the page, at the group it belongs to
         Button { withAnimation(.smooth) { window.showOverview() } } label: {
-            HStack(spacing: 6) {
-                Text("Overview").fontWeight(here ? .semibold : .regular)
-                if count > 0 {
-                    Text(count, format: .number)
-                        .font(.footnote.weight(.bold).monospacedDigit())
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(.orange, in: .capsule)
-                        .contentTransition(.numericText())
-                }
-            }
-            .padding(.horizontal, 6)
-            .animation(.smooth, value: count)
+            Text("Overview").lineLimit(1).fontWeight(here ? .semibold : .regular).padding(.horizontal, 6)
         }
         .tint(here ? app.preferences.theme.accent.ink.colour : .primary)
-        .accessibilityLabel(count == 0 ? "Overview" : "Overview, \(count) wait for you")
         .accessibilityAddTraits(here ? .isSelected : [])
         .accessibilityIdentifier("overviewButton")
     }

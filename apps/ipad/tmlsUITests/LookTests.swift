@@ -556,19 +556,26 @@ final class LookTests: XCTestCase {
         XCTAssertEqual(first.height, second.height, accuracy: 1)
         XCTAssertGreaterThan(second.minX, first.maxX, "not side by side")
 
-        // A new start: straight in the chat, with the count on the way to the overview
+        // A new start: straight in the chat
         app.terminate()
         app.launch()
         appears(app.navigationBars["api-refactor"], "the main session")
         appears(text("I will move the payment columns"), "its chat")
         hideKeyboard()
         XCTAssertTrue(any("message").isHittable, "the message box")
-        // Four in the first half, eleven in the second, one in neither
-        let count = NSPredicate(format: "label == 'Overview, 16 wait for you'")
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: count, evaluatedWith: any("overviewButton"))], timeout: 20), .completed, any("overviewButton").label)
+        XCTAssertEqual(any("overviewButton").label, "Overview", "no number at the button")
         try shot("start")
         any("overviewButton").tap()
         appears(app.navigationBars["Overview"], "the overview after the button")
+
+        // Four in the first half, eleven in the second
+        for (half, count) in [(1, "4"), (2, "11")] {
+            let heading = any("half \(half)").descendants(matching: .any)["part Waits for you"].firstMatch
+            let right = expectation(for: NSPredicate(format: "label CONTAINS %@", count), evaluatedWith: heading)
+            XCTAssertEqual(XCTWaiter.wait(for: [right], timeout: 20), .completed, "half \(half): \(heading.label)")
+        }
+        try shot("overview")
+        XCTAssertEqual(any("overviewButton").label, "Overview", "no number at the button on its page")
 
         let more = any("half 2").buttons["more Waits for you"]
         XCTAssertEqual(more.label, "8 more")

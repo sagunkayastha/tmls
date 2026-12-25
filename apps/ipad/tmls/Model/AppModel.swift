@@ -90,9 +90,6 @@ final class AppModel {
     /// Waiting sessions that are in neither half
     var waitingElsewhere: [SessionModel] { waiting.filter { group(of: $0) == nil } }
 
-    /// How much waits for the user: the same number on every page
-    var waitingCount: Int { groups.reduce(waitingElsewhere.count) { $0 + $1.lines(.waiting, self).count } }
-
     // MARK: key
 
     /// The key is made once and stays in the Keychain. A Keychain error is shown, never answered

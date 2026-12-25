@@ -129,7 +129,17 @@ private struct PartView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(part.title).font(.headline).accessibilityAddTraits(.isHeader)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(part.title)
+                    if !lines.isEmpty {
+                        Text(lines.count, format: .number).monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText())
+                    }
+                }
+                .font(.headline)
+                .animation(.smooth, value: lines.count)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("part \(part.title)")
                 Spacer()
                 // Without its file nobody knows
                 if lines.isEmpty, block?.problem == nil { Text("Nothing").font(.subheadline).foregroundStyle(.secondary) }
