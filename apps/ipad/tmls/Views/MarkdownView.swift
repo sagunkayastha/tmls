@@ -44,35 +44,127 @@ struct MarkdownView: View {
 
 private struct TableView: View {
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
     let rows: [[AttributedString]]
 
     var body: some View {
-        // Sideways only when it is too wide
+        let floors = longestWords()
+        // Sideways only when not even the longest words have room beside each other
         ViewThatFits(in: .horizontal) {
-            grid(cell: nil)
-            ScrollView(.horizontal) { grid(cell: 280) }
+            table(floors)
+            ScrollView(.horizontal) { table(floors) }
         }
         .background(theme.code.colour, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("table")
     }
 
-    private func grid(cell most: CGFloat?) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 8) {
+    private func table(_ floors: [CGFloat]) -> some View {
+        TableLayout(floors: floors) {
             ForEach(Array(rows.enumerated()), id: \.offset) { at, row in
-                if at > 0 { Divider().gridCellUnsizedAxes(.horizontal) }
-                GridRow {
-                    ForEach(Array(row.enumerated()), id: \.offset) { _, text in
-                        Text(text)
-                            .fontWeight(at == 0 ? .semibold : nil)
-                            .fixedSize(horizontal: most == nil, vertical: true)
-                            .frame(maxWidth: most, alignment: .leading)
-                    }
+                ForEach(Array(row.enumerated()), id: \.offset) { _, text in
+                    Text(text).fontWeight(at == 0 ? .semibold : nil)
                 }
             }
+            ForEach(1..<max(rows.count, 1), id: \.self) { _ in Divider() }
         }
         .font(.callout)
         .padding(12)
+    }
+
+    /// Of each column. A path may still break: no word asks for more than about 25 letters.
+    private func longestWords() -> [CGFloat] {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        let points = UIFont.preferredFont(forTextStyle: .callout, compatibleWith: traits).pointSize
+        let fonts = [UIFont.systemFont(ofSize: points, weight: .bold), .monospacedSystemFont(ofSize: points, weight: .semibold)]
+        return (rows.first ?? []).indices.map { column in
+            var words: [[Substring]] = [[], []]
+            for row in rows {
+                for run in row[column].runs {
+                    let kind = run.inlinePresentationIntent?.contains(.code) == true ? 1 : 0
+                    words[kind] += String(row[column][run.range].characters).split(whereSeparator: \.isWhitespace)
+                }
+            }
+            let widest = zip(words, fonts).flatMap { words, font in
+                // The widest is among those with the most letters
+                words.sorted { $0.count > $1.count }.prefix(4).map { (String($0) as NSString).size(withAttributes: [.font: font]).width }
+            }.max() ?? 0
+            return min(ceil(widest) + 2, points * 13)
+        }
+    }
+}
+
+/// The cells row by row, then the lines between the rows. Each row is as high as its highest cell at
+/// the width the cell really gets; a Grid took the heights before the text was broken into lines.
+private struct TableLayout: Layout {
+    /// Of each column, the narrowest it may be
+    let floors: [CGFloat]
+    private let gap: CGFloat = 18
+    private let space: CGFloat = 8
+
+    static var layoutProperties: LayoutProperties {
+        var properties = LayoutProperties()
+        properties.stackOrientation = .vertical
+        return properties
+    }
+
+    struct Cache {
+        var ideal: [CGFloat]
+        var heights: [CGFloat: [CGFloat]] = [:]
+    }
+
+    init(floors: [CGFloat]) { self.floors = floors }
+
+    private func rowCount(_ subviews: Subviews) -> Int { floors.isEmpty ? 0 : (subviews.count + 1) / (floors.count + 1) }
+    private var gaps: CGFloat { gap * CGFloat(max(floors.count - 1, 0)) }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        let rows = rowCount(subviews)
+        return Cache(ideal: floors.indices.map { column in
+            (0..<rows).map { ceil(subviews[$0 * floors.count + column].sizeThatFits(.unspecified).width) }.max() ?? 0
+        })
+    }
+
+    private func width(_ proposal: ProposedViewSize, _ cache: Cache) -> CGFloat {
+        let least = TableColumns.least(ideal: cache.ideal, floor: floors) + gaps
+        // Without a width: the least, by which ViewThatFits sees whether there is room
+        guard let width = proposal.width, width.isFinite else { return least }
+        return max(width, least)
+    }
+
+    private func heights(_ width: CGFloat, _ subviews: Subviews, _ cache: inout Cache) -> [CGFloat] {
+        if let known = cache.heights[width] { return known }
+        let columns = TableColumns.widths(ideal: cache.ideal, floor: floors, in: width - gaps)
+        let heights = (0..<rowCount(subviews)).map { row in
+            columns.indices.map { ceil(subviews[row * columns.count + $0].sizeThatFits(.init(width: columns[$0], height: nil)).height) }.max() ?? 0
+        }
+        cache.heights[width] = heights
+        return heights
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = self.width(proposal, cache)
+        let heights = self.heights(width, subviews, &cache)
+        return CGSize(width: width, height: heights.reduce(0, +) + 2 * space * CGFloat(max(heights.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let columns = TableColumns.widths(ideal: cache.ideal, floor: floors, in: bounds.width - gaps)
+        let heights = self.heights(bounds.width, subviews, &cache)
+        var y = bounds.minY
+        for (row, height) in heights.enumerated() {
+            if row > 0 {
+                subviews[heights.count * columns.count + row - 1]
+                    .place(at: CGPoint(x: bounds.minX, y: y + space), anchor: .leading, proposal: .init(width: bounds.width, height: nil))
+                y += 2 * space
+            }
+            var x = bounds.minX
+            for (column, width) in columns.enumerated() {
+                subviews[row * columns.count + column].place(at: CGPoint(x: x, y: y), proposal: .init(width: width, height: height))
+                x += width + gap
+            }
+            y += height
+        }
     }
 }
 

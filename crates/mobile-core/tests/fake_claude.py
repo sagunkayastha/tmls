@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A made-up Claude for the tests: `fake_claude.py NAME ask|edit|menu|idle|work`.
+"""A made-up Claude for the tests: `fake_claude.py NAME ask|edit|menu|idle|work|tables`.
 
 It draws the parts of Claude Code's screen that tmls reads, keeps a status file and a
 conversation under $HOME/.claude, answers its dialog and takes messages. Everything it says is
@@ -31,6 +31,29 @@ TOPICS = {
     "idle": ("Export command", "Add an export command.",
              "## Export\n\nIt writes three formats:\n\n- `csv`\n- `json`\n- plain text\n\n```sh\nnotes export --format csv\n```",
              "Done. The help text names all three."),
+    "tables": ("Garden plan", "Show me what is open.",
+               "| Bed | Plant | What to do | Tool | When it is best done | Who |\n|---|---|---|---|---|---|\n" + "\n".join(
+                   f"| {n} | {p} | {w} | `{t}` | {d} | {o} |" for n, p, w, t, d, o in (
+                       (1, "Strawberries", "Cut the runners and put **new straw** under the fruit", "scissors", "Before the first warm week", "Kim"),
+                       (2, "Beans", "Build a frame of six poles, tied at the top", "rope-and-poles", "After the last night frost", "Alex"),
+                       (3, "Rhubarb", "Nothing", "none", "Next year", "nobody yet"))),
+               "| # | Question | My advice |\n|---|---|---|\n" + "\n".join(
+                   f"| **{n}** | {q} | {a} |" for n, (q, a) in enumerate((
+                       ("Water the beds early in the morning and again in the evening while it is hot?", "Yes"),
+                       ("Start with only the small greenhouse? I ask again before the large one, which needs twelve new panes.", "Yes"),
+                       ("Sow the carrots in two rows, with **one hand of sand** in each metre, so that they do not stand too close?", "Yes"),
+                       ("Buy the blue pots?", "No"),
+                       ("Put the six small jobs into one afternoon? The list is in `jobs-for-may`, with the time for each.", "Yes"),
+                       ("Paint the shed and mend its door?", "Yes"),
+                       ("Move the bench?", "Yes"),
+                       ("Mow the lawn?", "Yes"),
+                       ("Open the gate `north-2`: put a lock on it?", "Yes"),
+                       ("Old seeds: give the ones from three years ago to the birds, the rest to the neighbours and the school?", "Yes"),
+                       ("Leaves on the path: sweep them together and keep them for the hedgehogs?", "Yes"),
+                       ("The apples looked wrong last autumn: may somebody look up which tree they came from?", "Yes"),
+                       ("Measure the rain for four weeks, do not promise a better harvest, and leave out the days on which the barrel ran over?", "Yes to all 3"),
+                       ("May the neighbours know that we have a well of our own?", "Yes"),
+                       ("Pond: **(a)** plan it with the stream, **(b)** first find out why it is empty every August, or **(c)** stop?", "b")), 1))),
     "work": ("Search index", "Build the search index.", "Reading the pages first.", "The index is at 62%."),
 }
 COMMAND = "make migrate ENV=staging \\\n  && make check ENV=staging"
@@ -162,7 +185,7 @@ tty.setcbreak(0)
 sys.stdout.write("\033[?2004h")
 try:
     {"ask": lambda: ask("ask"), "edit": lambda: ask("edit"), "menu": menu, "work": work,
-     "idle": lambda: box(TOPICS["idle"][3])}[start]()
+     "idle": lambda: box(TOPICS["idle"][3]), "tables": lambda: box("That is all.")}[start]()
     text = ""
     while True:
         text += key()

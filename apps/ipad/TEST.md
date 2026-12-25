@@ -36,6 +36,10 @@ question about the folder in the terminal first.
 - [ ] A session that starts to wait, or ends its turn, moves within about 5 seconds
 - [ ] Touch and hold a session: Open in New Window
 
+## Tables in a chat
+- [ ] A long table of three columns: no text over another, none cut off, the whole width used; the same with the largest text, flat and upright
+- [ ] A table of many columns: whole words; pushed to the side only when they have no room beside each other
+
 ## Start and overview
 - [ ] Settings > Start: main session, and for each half a name, its sessions and a folder. After the next start the app is in the main session's chat; a keyboard writes there without a tap
 - [ ] Sliding to the right opens the list, sliding to the left the files. Both follow the finger; sideways they stand beside the chat, which can still be used, and a tap on it closes nothing; upright they lie over it and a tap beside them closes them. Code and tables that are too wide still scroll sideways

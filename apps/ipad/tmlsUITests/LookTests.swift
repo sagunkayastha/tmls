@@ -603,6 +603,54 @@ final class LookTests: XCTestCase {
         hideKeyboard()
     }
 
+    /// Three columns with a long one, and six: no text over another, none outside, the width used
+    func testTables() throws {
+        try connect("tables")
+        openSession("garden")
+        appears(text("Pond"), "the last row")
+        hideKeyboard()
+        if onScreen(any("look")) { any("listButton").tap() }
+        for size in ["large", "accessibility-extra-extra-extra-large"] {
+            if size != "large" { try appearance("size-\(size)") }
+            for way in [UIDeviceOrientation.landscapeLeft, .portrait] {
+                XCUIDevice.shared.orientation = way
+                Thread.sleep(forTimeInterval: 3)
+                let name = (size == "large" ? "normal" : "largest") + (way == .portrait ? "-upright" : "-flat")
+                let tables = app.descendants(matching: .any).matching(identifier: "table")
+                XCTAssertEqual(tables.count, 2, name)
+                for at in 0..<2 { try check(tables.element(boundBy: at), columns: at == 0 ? 6 : 3, "\(name), table \(at + 1)") }
+                try shot("\(name)-end")
+                app.swipeDown()
+                Thread.sleep(forTimeInterval: 1)
+                try shot("\(name)-middle")
+                for _ in 0..<(size == "large" ? 2 : 6) { app.swipeDown(velocity: .fast) }
+                Thread.sleep(forTimeInterval: 1)
+                try shot("\(name)-top")
+                for _ in 0..<(size == "large" ? 3 : 8) { app.swipeUp(velocity: .fast) }
+            }
+        }
+    }
+
+    private func check(_ table: XCUIElement, columns: Int, _ name: String) throws {
+        let whole = try table.snapshot()
+        func texts(_ element: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+            element.elementType == .staticText ? [element] : element.children.flatMap(texts)
+        }
+        let cells = texts(whole).filter { !$0.label.isEmpty }
+        XCTAssertGreaterThanOrEqual(cells.count, columns == 3 ? 48 : 24, "\(name): cells")
+        for (at, cell) in cells.enumerated() {
+            for other in cells[(at + 1)...] {
+                let both = cell.frame.intersection(other.frame)
+                XCTAssertFalse(!both.isNull && both.width > 1 && both.height > 1, "\(name): \"\(cell.label)\" is over \"\(other.label)\"")
+            }
+            XCTAssertTrue(cell.frame.minY >= whole.frame.minY - 1 && cell.frame.maxY <= whole.frame.maxY + 1, "\(name): \"\(cell.label)\" is cut")
+        }
+        guard columns == 3 else { return }
+        XCTAssertLessThanOrEqual(cells.map(\.frame.maxX).max() ?? .infinity, whole.frame.maxX + 1, "\(name): not whole without a push to the side")
+        let advice = cells.first { $0.label == "My advice" }?.frame.maxX ?? 0
+        XCTAssertGreaterThan(advice, whole.frame.maxX - whole.frame.width * 0.2, "\(name): the right part is empty")
+    }
+
     /// Written while the host is away, still there after the app ended, sent once when it is back
     func testSaved() throws {
         try connect("saved")
