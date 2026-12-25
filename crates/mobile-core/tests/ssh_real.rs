@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use common::{Host, LIMIT, eventually, host_key, ok};
-use mobile_core::{CloseReason, Listener, Session, Target, generate_key};
+use mobile_core::{CloseReason, Jump, Listener, Session, Target, generate_key};
 
 #[derive(Default)]
 struct Seen {
@@ -231,4 +231,58 @@ fn a_stranger_at_the_first_address_gets_nothing() {
     assert!(matches!(screen.closed(), CloseReason::HostKeyChanged { .. }));
     let log = stranger.log();
     assert!(!log.contains("Accepted") && !log.contains("publickey"), "{log}");
+}
+
+/// The first who connects gets no answer for 3 s, as a device that is not in the host's network;
+/// those after it reach the host's `port`
+fn answers_the_second(port: u16) -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let own = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let first = listener.accept().unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(3));
+            drop(first);
+        });
+        for from in listener.incoming().flatten() {
+            let to = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            for (mut from, mut to) in [(from.try_clone().unwrap(), to.try_clone().unwrap()), (to, from)] {
+                std::thread::spawn(move || std::io::copy(&mut from, &mut to).map(|_| to.shutdown(std::net::Shutdown::Both)));
+            }
+        }
+    });
+    own
+}
+
+#[test]
+fn another_computer_passes_the_connection_on() {
+    let (between, host) = (Host::new(), Host::new());
+    fs::copy(between.dir.join("authorized_keys"), host.dir.join("authorized_keys")).unwrap();
+    let login = between.accepted().login;
+    let mut target = host.accepted();
+    target.login.private_key = login.private_key;
+    target.login.port = answers_the_second(host.port);
+    target.login.through =
+        Some(Jump { host: login.host, second: None, port: login.port, user: login.user, host_key: login.host_key });
+    let (session, screen) = start(target.clone());
+    screen.is_attached();
+    assert!(between.log().contains("Accepted") && host.log().contains("Accepted"));
+    session.close();
+    assert_eq!(screen.closed(), CloseReason::Closed);
+    eventually("both let go", || between.serving().is_empty() && host.serving().is_empty());
+
+    // The host's key counts, whoever passes the connection on
+    let mut wrong = target.clone();
+    wrong.login.port = answers_the_second(host.port);
+    wrong.login.host_key = Some(fs::read_to_string(between.dir.join("hostkey.pub")).unwrap());
+    let (_s, screen) = start(wrong);
+    assert!(matches!(screen.closed(), CloseReason::HostKeyChanged { .. }));
+
+    // A computer in between that is not known is not used
+    let before = between.log().matches("Accepted").count();
+    target.login.port = answers_the_second(host.port);
+    target.login.through.as_mut().unwrap().host_key = None;
+    let (_s, screen) = start(target);
+    assert!(matches!(screen.closed(), CloseReason::Unreachable { .. }));
+    assert_eq!(between.log().matches("Accepted").count(), before);
 }

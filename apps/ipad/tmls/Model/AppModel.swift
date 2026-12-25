@@ -138,12 +138,22 @@ final class AppModel {
         host.close()
         hosts.removeAll { $0 === host }
         saveAddresses()
+        wayChanged(through: host.id)
+    }
+
+    /// What is not connected and goes through this host tries again with what is known of it now
+    func wayChanged(through id: UUID) {
+        for host in hosts where host.address.through == id && host.state != .online { host.connect() }
     }
 
     func login(for address: HostAddress) -> Login? {
         guard let privateKey else { return nil }
+        let jump = hosts.first { $0.id == address.through && $0.id != address.id }?.address
         return Login(host: address.host, second: address.second, port: address.port, user: address.user,
-                     privateKey: privateKey, hostKey: hostKeys[address.keyID])
+                     privateKey: privateKey, hostKey: hostKeys[address.keyID],
+                     through: jump.map {
+                         Jump(host: $0.host, second: $0.second, port: $0.port, user: $0.user, hostKey: hostKeys[$0.keyID])
+                     })
     }
 
     func hasHostKey(for address: HostAddress) -> Bool { hostKeys[address.keyID] != nil }

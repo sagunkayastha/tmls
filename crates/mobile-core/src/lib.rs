@@ -39,6 +39,20 @@ pub struct Login {
     pub private_key: String,
     /// The host key the user accepted (OpenSSH public key text); `None` on the first connection
     pub host_key: Option<String>,
+    /// A computer that reaches the host when this device does not
+    pub through: Option<Jump>,
+}
+
+/// A computer that passes the connection on (`ssh -J`), signed in to with the same key. It sees only
+/// what is encrypted for the host behind it.
+#[derive(Clone, uniffi::Record)]
+pub struct Jump {
+    pub host: String,
+    pub second: Option<String>,
+    pub port: u16,
+    pub user: String,
+    /// `None`: not accepted yet, so it is not used
+    pub host_key: Option<String>,
 }
 
 /// Where to attach

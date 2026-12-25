@@ -2628,6 +2628,82 @@ public func FfiConverterTypeHostFile_lift(_ buf: RustBuffer) throws -> HostFile 
 
 
 /**
+ * A computer that passes the connection on (`ssh -J`), signed in to with the same key. It sees only
+ * what is encrypted for the host behind it.
+ */
+public struct Jump: Equatable, Hashable {
+    public var host: String
+    public var second: String?
+    public var port: UInt16
+    public var user: String
+    /**
+     * `None`: not accepted yet, so it is not used
+     */
+    public var hostKey: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(host: String, second: String?, port: UInt16, user: String, 
+        /**
+         * `None`: not accepted yet, so it is not used
+         */hostKey: String?) {
+        self.host = host
+        self.second = second
+        self.port = port
+        self.user = user
+        self.hostKey = hostKey
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Jump: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJump: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Jump {
+        return
+            try Jump(
+                host: FfiConverterString.read(from: &buf), 
+                second: FfiConverterOptionString.read(from: &buf), 
+                port: FfiConverterUInt16.read(from: &buf), 
+                user: FfiConverterString.read(from: &buf), 
+                hostKey: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Jump, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterOptionString.write(value.second, into: &buf)
+        FfiConverterUInt16.write(value.port, into: &buf)
+        FfiConverterString.write(value.user, into: &buf)
+        FfiConverterOptionString.write(value.hostKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJump_lift(_ buf: RustBuffer) throws -> Jump {
+    return try FfiConverterTypeJump.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeJump_lower(_ value: Jump) -> RustBuffer {
+    return FfiConverterTypeJump.lower(value)
+}
+
+
+/**
  * A new Ed25519 key. No `Debug`: it holds the private key.
  */
 public struct KeyPair: Equatable, Hashable {
@@ -2709,6 +2785,10 @@ public struct Login: Equatable, Hashable {
      * The host key the user accepted (OpenSSH public key text); `None` on the first connection
      */
     public var hostKey: String?
+    /**
+     * A computer that reaches the host when this device does not
+     */
+    public var through: Jump?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2721,13 +2801,17 @@ public struct Login: Equatable, Hashable {
          */privateKey: String, 
         /**
          * The host key the user accepted (OpenSSH public key text); `None` on the first connection
-         */hostKey: String?) {
+         */hostKey: String?, 
+        /**
+         * A computer that reaches the host when this device does not
+         */through: Jump?) {
         self.host = host
         self.second = second
         self.port = port
         self.user = user
         self.privateKey = privateKey
         self.hostKey = hostKey
+        self.through = through
     }
 
     
@@ -2751,7 +2835,8 @@ public struct FfiConverterTypeLogin: FfiConverterRustBuffer {
                 port: FfiConverterUInt16.read(from: &buf), 
                 user: FfiConverterString.read(from: &buf), 
                 privateKey: FfiConverterString.read(from: &buf), 
-                hostKey: FfiConverterOptionString.read(from: &buf)
+                hostKey: FfiConverterOptionString.read(from: &buf), 
+                through: FfiConverterOptionTypeJump.read(from: &buf)
         )
     }
 
@@ -2762,6 +2847,7 @@ public struct FfiConverterTypeLogin: FfiConverterRustBuffer {
         FfiConverterString.write(value.user, into: &buf)
         FfiConverterString.write(value.privateKey, into: &buf)
         FfiConverterOptionString.write(value.hostKey, into: &buf)
+        FfiConverterOptionTypeJump.write(value.through, into: &buf)
     }
 }
 
@@ -4036,6 +4122,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeJump: FfiConverterRustBuffer {
+    typealias SwiftType = Jump?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeJump.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeJump.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

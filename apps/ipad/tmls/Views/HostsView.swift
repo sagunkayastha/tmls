@@ -96,8 +96,16 @@ private struct HostEditor: View {
                     .keyboardType(.URL)
                 field("Port", "22", $port).keyboardType(.numberPad)
                 field("User", "user name", $address.user)
+                let others = app.hosts.filter { $0.id != address.id }
+                if !others.isEmpty {
+                    Picker("Through", selection: $address.through) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(others) { Text($0.label).tag(Optional($0.id)) }
+                    }
+                    .accessibilityIdentifier("Through")
+                }
             } footer: {
-                Text("The name stands beside sessions when they are on more than one computer. The second address is the same computer in your private network, for when it does not answer at the first.")
+                Text("The name stands beside sessions when they are on more than one computer. The second address is the same computer in your private network, for when it does not answer at the first. \"Through\" is another host here that passes the connection on when this iPad does not reach the computer itself; this iPad's key must be on both.")
             }
             if let host {
                 Section {

@@ -76,6 +76,7 @@ impl Host {
             user: ok(Command::new("id").arg("-un")),
             private_key: self.key.private_key.clone(),
             host_key,
+            through: None,
         };
         Target { login, session: "work".into(), command: None }
     }

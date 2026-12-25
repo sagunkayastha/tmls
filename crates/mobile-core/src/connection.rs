@@ -11,7 +11,7 @@ use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCerti
 use tokio::runtime::Runtime;
 use tokio::time::timeout;
 
-use crate::{CloseReason, Login, fingerprint};
+use crate::{CloseReason, Jump, Login, fingerprint};
 
 pub(crate) const CONNECT_LIMIT: Duration = Duration::from_secs(12);
 /// So long the first address is tried alone
@@ -35,6 +35,8 @@ pub(crate) struct HostKeyCheck {
     accepted: Option<PublicKey>,
     /// Why the key was turned down
     refusal: Arc<Mutex<Option<CloseReason>>>,
+    /// The connection this one goes through lives as long
+    _between: Option<Arc<Connection>>,
 }
 
 impl client::Handler for HostKeyCheck {
@@ -63,15 +65,59 @@ pub(crate) fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
-/// Signs in at the first of the login's addresses that is the host. Both must show the same key: in
-/// another network a stranger's computer can have the first address.
+/// Signs in on the first way to the host that works: its addresses, then through another computer.
+/// All must show the same key: in another network a stranger's computer can have the first address.
 pub(crate) async fn reach(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
-    let Some(second) = login.second.clone() else { return attempt(login, log).await };
-    let mut first = pin!(attempt(login.clone(), log));
-    let mut second = pin!(async {
+    match login.through.clone() {
+        None => direct(login, log).await,
+        Some(jump) => first_there(direct(login.clone(), log), through(jump, login, log), "through the other computer").await,
+    }
+}
+
+async fn direct(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
+    let Some(second) = login.second.clone() else { return attempt(login, None, log).await };
+    let other = async {
         log("trying the second address");
-        attempt(Login { host: second, ..login }, log).await
-    });
+        attempt(Login { host: second, ..login.clone() }, None, log).await
+    };
+    first_there(attempt(login.clone(), None, log), other, "second address").await
+}
+
+async fn through(jump: Jump, login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
+    log("trying through the other computer");
+    let failed = |detail: String| CloseReason::Unreachable { detail };
+    if jump.host_key.is_none() {
+        return Err(failed("its host key is not accepted yet".into()));
+    }
+    let on_the_way = Login {
+        host: jump.host, second: jump.second, port: jump.port, user: jump.user, host_key: jump.host_key,
+        private_key: login.private_key.clone(), through: None,
+    };
+    // Whatever is wrong there is no word about the host itself
+    let between = Arc::new(direct(on_the_way, log).await.map_err(|why| failed(match why {
+        CloseReason::Unreachable { detail } => detail,
+        CloseReason::KeyRefused => "it does not accept this device's key".into(),
+        CloseReason::HostKeyChanged { .. } => "it shows another host key than before".into(),
+        _ => "it cannot be used".into(),
+    }))?);
+    let mut last = Err(failed("no address".into()));
+    for host in std::iter::once(login.host.clone()).chain(login.second.clone()) {
+        last = attempt(Login { host, ..login.clone() }, Some(between.clone()), log).await;
+        if !last.as_ref().is_err_and(not_there) {
+            break;
+        }
+    }
+    last
+}
+
+/// The first of two ways that leads to the host; `other` starts when `first` has failed or is slow.
+/// `name` says in an error which way `other` is.
+async fn first_there(
+    first: impl Future<Output = Result<Connection, CloseReason>>,
+    other: impl Future<Output = Result<Connection, CloseReason>>,
+    name: &str,
+) -> Result<Connection, CloseReason> {
+    let (mut first, mut other) = (pin!(first), pin!(other));
     let mut missed = match timeout(HEAD_START, &mut first).await {
         Ok(Err(why)) if not_there(&why) => Some(why),
         Ok(done) => return done,
@@ -83,17 +129,17 @@ pub(crate) async fn reach(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> R
                 Err(why) if not_there(&why) => missed = Some(why),
                 done => return done,
             },
-            done = &mut second => return match done {
+            done = &mut other => return match done {
                 Err(there) if not_there(&there) => match first.await {
-                    Err(here) if not_there(&here) => Err(neither(here, there)),
+                    Err(here) if not_there(&here) => Err(neither(here, there, name)),
                     done => done,
                 },
                 done => done,
             },
         }
     }
-    match (missed, second.await) {
-        (Some(here), Err(there)) if not_there(&there) => Err(neither(here, there)),
+    match (missed, other.await) {
+        (Some(here), Err(there)) if not_there(&there) => Err(neither(here, there, name)),
         (_, done) => done,
     }
 }
@@ -103,27 +149,28 @@ fn not_there(why: &CloseReason) -> bool {
     matches!(why, CloseReason::Unreachable { .. } | CloseReason::HostKeyChanged { .. })
 }
 
-fn neither(here: CloseReason, there: CloseReason) -> CloseReason {
+fn neither(here: CloseReason, there: CloseReason, name: &str) -> CloseReason {
     match (here, there) {
         (_, changed @ CloseReason::HostKeyChanged { .. }) => changed,
         // Away from home this is no reason to stop trying
         (CloseReason::HostKeyChanged { .. }, CloseReason::Unreachable { detail }) => CloseReason::Unreachable {
-            detail: format!("another computer answers at the first address; second address: {detail}"),
+            detail: format!("another computer answers at the first address; {name}: {detail}"),
         },
         (CloseReason::Unreachable { detail: first }, CloseReason::Unreachable { detail }) => {
-            CloseReason::Unreachable { detail: format!("{first}; second address: {detail}") }
+            CloseReason::Unreachable { detail: format!("{first}; {name}: {detail}") }
         }
         (here, _) => here,
     }
 }
 
-async fn attempt(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
+async fn attempt(login: Login, between: Option<Arc<Connection>>, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
     let late = || Err(CloseReason::Unreachable { detail: format!("no answer in {} s", CONNECT_LIMIT.as_secs()) });
-    timeout(CONNECT_LIMIT, sign_in(login, log)).await.unwrap_or_else(|_| late())
+    timeout(CONNECT_LIMIT, sign_in(login, between, log)).await.unwrap_or_else(|_| late())
 }
 
-/// Connects to `login.host`, checks the host key and signs in. `log` gets steps only.
-async fn sign_in(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
+/// Connects to `login.host`, over `between` if there is one, checks the host key and signs in. `log`
+/// gets steps only.
+async fn sign_in(login: Login, between: Option<Arc<Connection>>, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Connection, CloseReason> {
     let bad = |detail: &str| CloseReason::BadInput { detail: detail.into() };
     let unreachable = |e: russh::Error| CloseReason::Unreachable { detail: e.to_string() };
     if login.host.is_empty() || login.user.is_empty() {
@@ -146,9 +193,17 @@ async fn sign_in(login: Login, log: &(dyn Fn(&str) + Send + Sync)) -> Result<Con
         config.preferred.key = Cow::Owned(kinds);
     }
     let refusal = Arc::new(Mutex::new(None));
-    let check = HostKeyCheck { accepted, refusal: refusal.clone() };
+    let check = HostKeyCheck { accepted, refusal: refusal.clone(), _between: between.clone() };
     log("connecting");
-    let mut handle = match client::connect(Arc::new(config), (login.host.as_str(), login.port), check).await {
+    let (config, port) = (Arc::new(config), login.port);
+    let connected = match between {
+        None => client::connect(config, (login.host.as_str(), port), check).await,
+        Some(between) => {
+            let channel = between.channel_open_direct_tcpip(login.host.as_str(), port.into(), "127.0.0.1", 0);
+            client::connect_stream(config, channel.await.map_err(unreachable)?.into_stream(), check).await
+        }
+    };
+    let mut handle = match connected {
         Ok(handle) => handle,
         Err(e) => return Err(refusal.lock().unwrap().take().unwrap_or_else(|| unreachable(e))),
     };

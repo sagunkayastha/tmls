@@ -10,6 +10,8 @@ struct HostAddress: Codable, Equatable, Identifiable {
     var second: String?
     var port: UInt16 = 22
     var user = ""
+    /// The host that passes the connection on when neither address answers
+    var through: UUID?
 
     var label: String { name.isEmpty ? host : name }
     /// Host keys belong to a host and port, as in known_hosts
@@ -101,18 +103,20 @@ final class HostModel: Identifiable {
 
     func change(to address: HostAddress) {
         guard address != self.address else { return }
-        let sameHost = (address.host, address.port, address.user, address.second)
-            == (self.address.host, self.address.port, self.address.user, self.address.second)
+        let sameHost = (address.host, address.port, address.user, address.second, address.through)
+            == (self.address.host, self.address.port, self.address.user, self.address.second, self.address.through)
         self.address = address
         if !sameHost {
             sessions = []
             connect()
+            app.wayChanged(through: id)
         }
     }
 
     func trust(_ key: String) {
         app.setHostKey(key, for: address)
         connect()
+        app.wayChanged(through: id)
     }
 
     /// Not now: the question comes again when the user connects again
