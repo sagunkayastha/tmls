@@ -9,6 +9,7 @@
 mod chat;
 mod connection;
 mod dialog;
+mod files;
 mod home;
 mod link;
 mod session;
@@ -16,6 +17,7 @@ mod writing;
 
 pub use chat::{ChatItem, ChatKind};
 pub use dialog::{Asking, Choice, Dialog};
+pub use files::{HostFile, SessionFiles, paths_in};
 pub use home::{FileBlock, FileItem, GroupFiles};
 pub use link::{ActError, Answer, Answered, Chat, HostLink, HostListener, HostState, Look, SessionRow, SessionState};
 pub use session::Session;

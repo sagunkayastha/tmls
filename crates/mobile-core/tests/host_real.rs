@@ -276,3 +276,41 @@ fn reads_the_files_of_a_group() {
     assert!(now(link.group_files("/no/such".into())).unwrap().waiting.problem.is_some());
     assert_eq!(now(link.group_files(" ".into())), Err(ActError::BadInput));
 }
+
+#[test]
+fn reads_the_files_of_a_session() {
+    let host = Host::new();
+    let folder = host.dir.join("home/my shop");
+    std::fs::create_dir_all(folder.join("notes")).unwrap();
+    std::fs::write(folder.join("notes/it's a plan.md"), "# Plan\n").unwrap();
+    std::fs::write(folder.join("notes/plan.md"), "# Plan\n").unwrap();
+    let bytes: Vec<u8> = (0..=255).cycle().take(3000).collect();
+    std::fs::write(folder.join("map.png"), &bytes).unwrap();
+    std::os::unix::fs::symlink("/nowhere", folder.join("broken")).unwrap();
+    let (link, app) = start(&host);
+    app.wait("list", |t| t.states.contains(&HostState::Online).then_some(()));
+    let folder = folder.to_str().unwrap().to_string();
+
+    let entries = now(link.folder(folder.clone())).unwrap();
+    assert_eq!(entries.iter().map(|f| (f.path.clone(), f.folder)).collect::<Vec<_>>(),
+        [(format!("{folder}/notes"), true), (format!("{folder}/map.png"), false)]);
+    assert_eq!(entries[1].size, 3000);
+    assert!(entries[1].modified > 1_700_000_000);
+    assert_eq!(now(link.folder("~/my shop".into())).unwrap(), entries);
+    assert_eq!(now(link.folder(format!("{folder}/notes"))).unwrap().len(), 2);
+
+    let named = vec!["~/my shop/map.png".into(), format!("{folder}/notes/it's a plan.md"), "/no/such.txt".into(), folder.clone()];
+    let files = now(link.session_files("no-session".into(), None, named)).unwrap();
+    assert_eq!(files.files.len(), 2, "{files:?}");
+    assert!(files.folder.starts_with('/'));
+
+    let map = now(link.find_file("no-session".into(), "~/my shop/map.png".into())).unwrap();
+    assert_eq!((map.path.as_str(), map.size, map.folder), (entries[1].path.as_str(), 3000, false));
+    assert_eq!(now(link.find_file("no-session".into(), "/no/such.txt".into())), Err(ActError::NotThere));
+
+    // In pieces, every byte as it is
+    let mut read = now(link.read_file(map.path.clone(), 0, 2000)).unwrap();
+    read.extend(now(link.read_file(map.path, 2000, 2000)).unwrap());
+    assert_eq!(read, bytes);
+    assert!(now(link.read_file("/no/such.txt".into(), 0, 10)).is_err());
+}

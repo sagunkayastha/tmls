@@ -15,7 +15,7 @@ use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 
 use crate::chat::{Conversation, read_script};
 use crate::connection::{CHECK_LIMIT, Connection, RUNTIME, exec, quote, reach};
-use crate::{Asking, ChatItem, CloseReason, Dialog, GroupFiles, Login, dialog, home};
+use crate::{Asking, ChatItem, CloseReason, Dialog, GroupFiles, HostFile, Login, SessionFiles, dialog, files, home};
 
 const LIST_EVERY: Duration = Duration::from_secs(5);
 const LIST_LIMIT: Duration = Duration::from_secs(20);
@@ -102,6 +102,8 @@ pub enum ActError {
     NoMessageBox,
     /// There is nothing to send, or not to a session
     BadInput,
+    /// The host has no such file
+    NotThere,
 }
 
 impl std::fmt::Display for ActError {
@@ -290,10 +292,13 @@ async fn finish<T: Send + 'static>(work: impl Future<Output = Result<T, ActError
 }
 
 async fn run(connection: &Connection, command: &str, input: Vec<u8>, limit: Duration) -> Result<String, ActError> {
+    Ok(String::from_utf8_lossy(&run_bytes(connection, command, input, limit).await?).into_owned())
+}
+
+async fn run_bytes(connection: &Connection, command: &str, input: Vec<u8>, limit: Duration) -> Result<Vec<u8>, ActError> {
     let ran = exec(connection, command, input, limit).await.map_err(|_| ActError::Dropped)?;
-    let out = String::from_utf8_lossy(&ran.out).into_owned();
     match ran.status {
-        Some(0) => Ok(out),
+        Some(0) => Ok(ran.out),
         status => Err(ActError::Failed { detail: format!("status {}", status.map_or("none".into(), |s| s.to_string())) }),
     }
 }
@@ -496,6 +501,45 @@ impl HostLink {
         finish(async move { Ok(home::parse(&run(&connection, &sh(&script), Vec::new(), CHAT_LIMIT).await?)) }).await
     }
 
+    /// The folder a session is in, and those of `paths` ([`Chat::paths`]) that are files now.
+    pub async fn session_files(&self, name: String, pane: Option<String>, paths: Vec<String>) -> Result<SessionFiles, ActError> {
+        let connection = self.shared.connection()?;
+        finish(async move {
+            let script = files::session_script(&tmux::pane_target(&key(&name), pane.as_deref()));
+            let paths = paths.iter().filter(|p| !p.contains(['\n', '\0'])).map(|p| format!("{p}\n")).collect::<String>();
+            Ok(files::session_files(&run(&connection, &sh(&script), paths.into_bytes(), CHAT_LIMIT).await?))
+        })
+        .await
+    }
+
+    /// What is in a folder
+    pub async fn folder(&self, path: String) -> Result<Vec<HostFile>, ActError> {
+        let script = files::folder_script(&path).ok_or(ActError::BadInput)?;
+        let connection = self.shared.connection()?;
+        finish(async move { Ok(files::listed(&run(&connection, &sh(&script), Vec::new(), CHAT_LIMIT).await?)) }).await
+    }
+
+    /// What a path is that a session named. A relative one starts where the session is.
+    pub async fn find_file(&self, name: String, path: String) -> Result<HostFile, ActError> {
+        let connection = self.shared.connection()?;
+        finish(async move {
+            let find = on_host(client_core::files::locate_argv(&key(&name), &path, NOT_HERE));
+            let out = run(&connection, &find, Vec::new(), ACT_LIMIT).await.map_err(|why| match why {
+                ActError::Failed { .. } => ActError::NotThere,
+                why => why,
+            })?;
+            client_core::files::parse_located(&out).and_then(files::located).ok_or(ActError::NotThere)
+        })
+        .await
+    }
+
+    /// `length` bytes of a file from byte `start`, fewer at its end
+    pub async fn read_file(&self, path: String, start: u64, length: u32) -> Result<Vec<u8>, ActError> {
+        let connection = self.shared.connection()?;
+        finish(async move { run_bytes(&connection, &sh(&files::part_script(&path, start, length)), Vec::new(), CHAT_LIMIT).await })
+            .await
+    }
+
     /// The conversation with this id ([`SessionRow::chat`]). Reads nothing yet.
     pub fn chat(&self, id: String) -> Arc<Chat> {
         let grown = tokio::sync::Mutex::new(self.shared.follow(&id));
@@ -529,6 +573,11 @@ impl Chat {
             Ok(conversation.take(&out).then(|| conversation.items()))
         })
         .await
+    }
+
+    /// The files it changed or named in its replies, as written there, newest first
+    pub async fn paths(&self) -> Vec<String> {
+        self.conversation.lock().await.paths()
     }
 
     /// Waits until it is worth to call [`Chat::refresh`] again

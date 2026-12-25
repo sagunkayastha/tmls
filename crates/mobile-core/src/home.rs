@@ -43,22 +43,26 @@ pub struct FileItem {
 
 /// The script that prints the files of `folder`, or `None` when that is no usable path
 pub(crate) fn read_script(folder: &str) -> Option<String> {
-    let folder = folder.trim().trim_end_matches('/');
-    if folder.is_empty() || folder.chars().any(char::is_control) {
-        return None;
-    }
-    // Quoted, sh would not know what ~ is
-    let path = match folder.strip_prefix('~') {
-        Some("") => "\"$HOME\"".to_string(),
-        Some(rest) if rest.starts_with('/') => format!("\"$HOME\"{}", quote(rest)),
-        Some(_) => return None,
-        None => quote(folder),
-    };
+    let path = folder_word(folder.trim().trim_end_matches('/'))?;
     // In the order of GroupFiles' fields
     Some(format!(
         "cd {path} 2>/dev/null || exit 0; for f in waiting running failed results; do \
          head -c {LONGEST} \"$f.json\" 2>/dev/null; printf '\\036'; done"
     ))
+}
+
+/// `folder` as one word for the host's shell, or `None` when it is no usable path
+pub(crate) fn folder_word(folder: &str) -> Option<String> {
+    if folder.is_empty() || folder.chars().any(char::is_control) {
+        return None;
+    }
+    // Quoted, sh would not know what ~ is
+    match folder.strip_prefix('~') {
+        Some("") => Some("\"$HOME\"".to_string()),
+        Some(rest) if rest.starts_with('/') => Some(format!("\"$HOME\"{}", quote(rest))),
+        Some(_) => None,
+        None => Some(quote(folder)),
+    }
 }
 
 pub(crate) fn parse(out: &str) -> GroupFiles {

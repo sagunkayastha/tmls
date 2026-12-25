@@ -6,9 +6,12 @@ use std::collections::{HashMap, HashSet};
 use client_core::files::valid_session_id;
 use serde_json::Value;
 
+use crate::files::paths_in;
+
 /// How much of a long conversation's end is read when it is opened
 const FIRST_BYTES: u64 = 8 << 20;
 const MOST_ITEMS: usize = 400;
+const MOST_PATHS: usize = 300;
 /// Characters of a tool's input and of its output
 const MOST_DETAIL: usize = 6000;
 
@@ -98,6 +101,23 @@ impl Conversation {
 
     pub fn items(&self) -> Vec<ChatItem> {
         self.items.clone()
+    }
+
+    /// What Claude changed or named, newest first, each once
+    pub fn paths(&self) -> Vec<String> {
+        const CHANGES: [&str; 4] = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
+        let mut known = HashSet::new();
+        self.items
+            .iter()
+            .rev()
+            .flat_map(|item| match item.kind {
+                ChatKind::Tool if CHANGES.contains(&item.text.as_str()) && !item.failed => vec![item.subject.clone()],
+                ChatKind::Reply => paths_in(item.text.clone()),
+                _ => Vec::new(),
+            })
+            .filter(|path| known.insert(path.clone()))
+            .take(MOST_PATHS)
+            .collect()
     }
 
     fn add(&mut self, id: String, kind: ChatKind, text: String) -> Option<()> {
@@ -307,6 +327,19 @@ mod tests {
         assert_eq!((items[2].output.as_deref(), items[2].failed), (Some("no water"), true));
         assert_eq!((items[3].subject.as_str(), items[3].detail.as_str()), ("/garden/list.txt", "- dry\n+ wet\n+ green"));
         assert_eq!(items[3].output, None);
+    }
+
+    #[test]
+    fn names_its_files_newest_first() {
+        let mut chat = Conversation::default();
+        let text = [
+            r#"{"type":"assistant","uuid":"a","message":{"content":[{"type":"text","text":"The list is in /garden/list.txt."}]}}"#,
+            r#"{"type":"assistant","uuid":"b","message":{"content":[{"type":"tool_use","id":"t1","name":"Write","input":{"file_path":"/garden/plan.md","content":"x"}},{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/garden/old.txt"}},{"type":"tool_use","id":"t3","name":"Edit","input":{"file_path":"/garden/no.txt"}}]}}"#,
+            r#"{"type":"user","uuid":"c","message":{"content":[{"type":"tool_result","tool_use_id":"t3","content":"rejected","is_error":true}]}}"#,
+            r#"{"type":"assistant","uuid":"d","message":{"content":[{"type":"text","text":"See `bed.png` and /garden/list.txt."}]}}"#,
+        ].join("\n") + "\n";
+        chat.take(&format!("{} 0\n{text}", text.len()));
+        assert_eq!(chat.paths(), ["bed.png", "/garden/list.txt", "/garden/plan.md"]);
     }
 
     #[test]

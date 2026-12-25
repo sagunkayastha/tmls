@@ -656,6 +656,11 @@ public protocol ChatProtocol: AnyObject, Sendable {
     func changed() async 
     
     /**
+     * The files it changed or named in its replies, as written there, newest first
+     */
+    func paths() async  -> [String]
+    
+    /**
      * Reads what is new. The whole conversation when something changed, else `None`.
      */
     func refresh() async throws  -> [ChatItem]?
@@ -732,6 +737,26 @@ open func changed()async   {
             completeFunc: ffi_mobile_core_rust_future_complete_void,
             freeFunc: ffi_mobile_core_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: nil
+            
+        )
+}
+    
+    /**
+     * The files it changed or named in its replies, as written there, newest first
+     */
+open func paths()async  -> [String]  {
+    return
+        try!  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_chat_paths(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterSequenceString.lift,
             errorHandler: nil
             
         )
@@ -825,6 +850,16 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func close() 
     
     /**
+     * What a path is that a session named. A relative one starts where the session is.
+     */
+    func findFile(name: String, path: String) async throws  -> HostFile
+    
+    /**
+     * What is in a folder
+     */
+    func folder(path: String) async throws  -> [HostFile]
+    
+    /**
      * Reads the four files about a group of sessions in `folder` on the host; `~/` in front is the home folder.
      */
     func groupFiles(folder: String) async throws  -> GroupFiles
@@ -846,6 +881,11 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func readAlong(names: [String]) 
     
     /**
+     * `length` bytes of a file from byte `start`, fewer at its end
+     */
+    func readFile(path: String, start: UInt64, length: UInt32) async throws  -> Data
+    
+    /**
      * Lists now, or connects now
      */
     func refresh() 
@@ -854,6 +894,11 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
      * Types a message into Claude's message box and sends it. Not while it asks something.
      */
     func send(name: String, pane: String?, text: String) async throws 
+    
+    /**
+     * The folder a session is in, and those of `paths` ([`Chat::paths`]) that are files now.
+     */
+    func sessionFiles(name: String, pane: String?, paths: [String]) async throws  -> SessionFiles
     
     /**
      * False while the app is in the background: no list, no new connection
@@ -974,6 +1019,44 @@ open func close()  {try! rustCall() {
 }
     
     /**
+     * What a path is that a session named. A relative one starts where the session is.
+     */
+open func findFile(name: String, path: String)async throws  -> HostFile  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_find_file(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(name),FfiConverterString.lower(path)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeHostFile_lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
+     * What is in a folder
+     */
+open func folder(path: String)async throws  -> [HostFile]  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_folder(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(path)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterSequenceTypeHostFile.lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
      * Reads the four files about a group of sessions in `folder` on the host; `~/` in front is the home folder.
      */
 open func groupFiles(folder: String)async throws  -> GroupFiles  {
@@ -1044,6 +1127,25 @@ open func readAlong(names: [String])  {try! rustCall() {
 }
     
     /**
+     * `length` bytes of a file from byte `start`, fewer at its end
+     */
+open func readFile(path: String, start: UInt64, length: UInt32)async throws  -> Data  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_read_file(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(path),FfiConverterUInt64.lower(start),FfiConverterUInt32.lower(length)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterData.lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
      * Lists now, or connects now
      */
 open func refresh()  {try! rustCall() {
@@ -1069,6 +1171,25 @@ open func send(name: String, pane: String?, text: String)async throws   {
             completeFunc: ffi_mobile_core_rust_future_complete_void,
             freeFunc: ffi_mobile_core_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
+     * The folder a session is in, and those of `paths` ([`Chat::paths`]) that are files now.
+     */
+open func sessionFiles(name: String, pane: String?, paths: [String])async throws  -> SessionFiles  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_session_files(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(name),FfiConverterOptionString.lower(pane),FfiConverterSequenceString.lower(paths)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeSessionFiles_lift,
             errorHandler: FfiConverterTypeActError_lift
         )
 }
@@ -2432,6 +2553,80 @@ public func FfiConverterTypeGroupFiles_lift(_ buf: RustBuffer) throws -> GroupFi
 }
 
 
+public struct HostFile: Equatable, Hashable {
+    /**
+     * Absolute
+     */
+    public var path: String
+    public var folder: Bool
+    public var size: UInt64
+    /**
+     * Seconds since 1970; 0 when it was not asked for
+     */
+    public var modified: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Absolute
+         */path: String, folder: Bool, size: UInt64, 
+        /**
+         * Seconds since 1970; 0 when it was not asked for
+         */modified: UInt64) {
+        self.path = path
+        self.folder = folder
+        self.size = size
+        self.modified = modified
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HostFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHostFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HostFile {
+        return
+            try HostFile(
+                path: FfiConverterString.read(from: &buf), 
+                folder: FfiConverterBool.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf), 
+                modified: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HostFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterBool.write(value.folder, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+        FfiConverterUInt64.write(value.modified, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHostFile_lift(_ buf: RustBuffer) throws -> HostFile {
+    return try FfiConverterTypeHostFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHostFile_lower(_ value: HostFile) -> RustBuffer {
+    return FfiConverterTypeHostFile.lower(value)
+}
+
+
 /**
  * A new Ed25519 key. No `Debug`: it holds the private key.
  */
@@ -2640,6 +2835,72 @@ public func FfiConverterTypeLook_lift(_ buf: RustBuffer) throws -> Look {
 #endif
 @Sendable public func FfiConverterTypeLook_lower(_ value: Look) -> RustBuffer {
     return FfiConverterTypeLook.lower(value)
+}
+
+
+public struct SessionFiles: Equatable, Hashable {
+    /**
+     * Where the session is now
+     */
+    public var folder: String
+    /**
+     * What it changed or named, newest first
+     */
+    public var files: [HostFile]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Where the session is now
+         */folder: String, 
+        /**
+         * What it changed or named, newest first
+         */files: [HostFile]) {
+        self.folder = folder
+        self.files = files
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SessionFiles: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSessionFiles: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SessionFiles {
+        return
+            try SessionFiles(
+                folder: FfiConverterString.read(from: &buf), 
+                files: FfiConverterSequenceTypeHostFile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SessionFiles, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterSequenceTypeHostFile.write(value.files, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSessionFiles_lift(_ buf: RustBuffer) throws -> SessionFiles {
+    return try FfiConverterTypeSessionFiles.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSessionFiles_lower(_ value: SessionFiles) -> RustBuffer {
+    return FfiConverterTypeSessionFiles.lower(value)
 }
 
 
@@ -2855,6 +3116,10 @@ enum ActError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      * There is nothing to send, or not to a session
      */
     case BadInput
+    /**
+     * The host has no such file
+     */
+    case NotThere
 
     
 
@@ -2892,6 +3157,7 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
         case 4: return .Asks
         case 5: return .NoMessageBox
         case 6: return .BadInput
+        case 7: return .NotThere
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2927,6 +3193,10 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
         
         case .BadInput:
             writeInt(&buf, Int32(6))
+        
+        
+        case .NotThere:
+            writeInt(&buf, Int32(7))
         
         }
     }
@@ -3926,6 +4196,31 @@ fileprivate struct FfiConverterSequenceTypeFileItem: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeHostFile: FfiConverterRustBuffer {
+    typealias SwiftType = [HostFile]
+
+    public static func write(_ value: [HostFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHostFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HostFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HostFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHostFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSessionRow: FfiConverterRustBuffer {
     typealias SwiftType = [SessionRow]
 
@@ -4004,6 +4299,17 @@ public func generateKey(comment: String)throws  -> KeyPair  {
 })
 }
 /**
+ * The paths of files in a text, as they are written there, each once
+ */
+public func pathsIn(text: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_mobile_core_fn_func_paths_in(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether `writing`, from the screen, is the beginning of `reply`, from the conversation's file
  */
 public func sameReply(reply: String, writing: String) -> Bool  {
@@ -4034,6 +4340,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_func_generate_key() != 14124) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_mobile_core_checksum_func_paths_in() != 13282) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_mobile_core_checksum_func_same_reply() != 29254) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4052,6 +4361,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_method_chat_changed() != 33799) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_mobile_core_checksum_method_chat_paths() != 51815) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_mobile_core_checksum_method_chat_refresh() != 4857) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4062,6 +4374,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_close() != 39924) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_find_file() != 12601) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_folder() != 52039) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_group_files() != 34719) {
@@ -4076,10 +4394,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_method_hostlink_read_along() != 25130) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_mobile_core_checksum_method_hostlink_read_file() != 61882) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_mobile_core_checksum_method_hostlink_refresh() != 9180) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_send() != 45486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_session_files() != 21961) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_set_active() != 52743) {

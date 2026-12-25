@@ -373,6 +373,11 @@ void uniffi_mobile_core_fn_free_chat(uint64_t handle, RustCallStatus *_Nonnull o
 uint64_t uniffi_mobile_core_fn_method_chat_changed(uint64_t ptr
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_PATHS
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_PATHS
+uint64_t uniffi_mobile_core_fn_method_chat_paths(uint64_t ptr
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_REFRESH
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_CHAT_REFRESH
 uint64_t uniffi_mobile_core_fn_method_chat_refresh(uint64_t ptr
@@ -408,6 +413,16 @@ uint64_t uniffi_mobile_core_fn_method_hostlink_chat(uint64_t ptr, RustBuffer id,
 void uniffi_mobile_core_fn_method_hostlink_close(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_FIND_FILE
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_FIND_FILE
+uint64_t uniffi_mobile_core_fn_method_hostlink_find_file(uint64_t ptr, RustBuffer name, RustBuffer path
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_FOLDER
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_FOLDER
+uint64_t uniffi_mobile_core_fn_method_hostlink_folder(uint64_t ptr, RustBuffer path
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_GROUP_FILES
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_GROUP_FILES
 uint64_t uniffi_mobile_core_fn_method_hostlink_group_files(uint64_t ptr, RustBuffer folder
@@ -428,6 +443,11 @@ uint64_t uniffi_mobile_core_fn_method_hostlink_look(uint64_t ptr, RustBuffer nam
 void uniffi_mobile_core_fn_method_hostlink_read_along(uint64_t ptr, RustBuffer names, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_READ_FILE
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_READ_FILE
+uint64_t uniffi_mobile_core_fn_method_hostlink_read_file(uint64_t ptr, RustBuffer path, uint64_t start, uint32_t length
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_REFRESH
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_REFRESH
 void uniffi_mobile_core_fn_method_hostlink_refresh(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -436,6 +456,11 @@ void uniffi_mobile_core_fn_method_hostlink_refresh(uint64_t ptr, RustCallStatus 
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_SEND
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_SEND
 uint64_t uniffi_mobile_core_fn_method_hostlink_send(uint64_t ptr, RustBuffer name, RustBuffer pane, RustBuffer text
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_SESSION_FILES
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_SESSION_FILES
+uint64_t uniffi_mobile_core_fn_method_hostlink_session_files(uint64_t ptr, RustBuffer name, RustBuffer pane, RustBuffer paths
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_METHOD_HOSTLINK_SET_ACTIVE
@@ -521,6 +546,11 @@ void uniffi_mobile_core_fn_method_session_write(uint64_t ptr, RustBuffer data, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_FUNC_GENERATE_KEY
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_FUNC_GENERATE_KEY
 RustBuffer uniffi_mobile_core_fn_func_generate_key(RustBuffer comment, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_FUNC_PATHS_IN
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_FUNC_PATHS_IN
+RustBuffer uniffi_mobile_core_fn_func_paths_in(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_FN_FUNC_SAME_REPLY
@@ -794,6 +824,12 @@ uint16_t uniffi_mobile_core_checksum_func_generate_key(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_FUNC_PATHS_IN
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_FUNC_PATHS_IN
+uint16_t uniffi_mobile_core_checksum_func_paths_in(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_FUNC_SAME_REPLY
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_FUNC_SAME_REPLY
 uint16_t uniffi_mobile_core_checksum_func_same_reply(void
@@ -830,6 +866,12 @@ uint16_t uniffi_mobile_core_checksum_method_chat_changed(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_CHAT_PATHS
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_CHAT_PATHS
+uint16_t uniffi_mobile_core_checksum_method_chat_paths(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_CHAT_REFRESH
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_CHAT_REFRESH
 uint16_t uniffi_mobile_core_checksum_method_chat_refresh(void
@@ -851,6 +893,18 @@ uint16_t uniffi_mobile_core_checksum_method_hostlink_chat(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_CLOSE
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_CLOSE
 uint16_t uniffi_mobile_core_checksum_method_hostlink_close(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FIND_FILE
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FIND_FILE
+uint16_t uniffi_mobile_core_checksum_method_hostlink_find_file(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FOLDER
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_FOLDER
+uint16_t uniffi_mobile_core_checksum_method_hostlink_folder(void
     
 );
 #endif
@@ -878,6 +932,12 @@ uint16_t uniffi_mobile_core_checksum_method_hostlink_read_along(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_READ_FILE
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_READ_FILE
+uint16_t uniffi_mobile_core_checksum_method_hostlink_read_file(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_REFRESH
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_REFRESH
 uint16_t uniffi_mobile_core_checksum_method_hostlink_refresh(void
@@ -887,6 +947,12 @@ uint16_t uniffi_mobile_core_checksum_method_hostlink_refresh(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_SEND
 #define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_SEND
 uint16_t uniffi_mobile_core_checksum_method_hostlink_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_SESSION_FILES
+#define UNIFFI_FFIDEF_UNIFFI_MOBILE_CORE_CHECKSUM_METHOD_HOSTLINK_SESSION_FILES
+uint16_t uniffi_mobile_core_checksum_method_hostlink_session_files(void
     
 );
 #endif
