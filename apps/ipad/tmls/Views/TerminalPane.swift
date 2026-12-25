@@ -25,10 +25,10 @@ struct TerminalPane: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                AttachMenu(take: upload)
+                AttachMenu(take: upload).foregroundStyle(Color.primary).tint(Color.primary)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Attach again", systemImage: "arrow.clockwise") { again() }
+                Button("Attach again", systemImage: "arrow.clockwise") { again() }.tint(Color.primary)
             }
         }
         .alert("Not uploaded", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {

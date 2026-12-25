@@ -16,6 +16,7 @@ final class AppModel {
     let groups: [GroupModel]
 
     @ObservationIgnored private var active = true
+    @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var privateKey: String?
     @ObservationIgnored private var hostKeys: [String: String]
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -56,7 +57,12 @@ final class AppModel {
         self.main = main
         for (group, new) in zip(groups, settings) where group.settings != new { group.settings = new }
         defaults.set(try? JSONEncoder().encode(Start(main: main, groups: settings)), forKey: "start")
-        readGroups()
+        // Not with every letter of a name
+        reading?.cancel()
+        reading = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled { self?.readGroups() }
+        }
     }
 
     func readGroups() {

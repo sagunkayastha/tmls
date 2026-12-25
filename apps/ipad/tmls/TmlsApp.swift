@@ -100,7 +100,8 @@ private struct Styled: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .foregroundStyle(preferences.theme.text.colour, preferences.theme.dim.colour)
+            // The standard text is exactly the system's own, which also bars and glass know
+            .foregroundStyle(preferences.colours == .standard ? Color.primary : preferences.theme.text.colour, preferences.theme.dim.colour)
             .tint(preferences.theme.accent.ink.colour)
             .environment(\.theme, preferences.theme)
             .environment(\.chatType, size.larger(by: preferences.chatSize))

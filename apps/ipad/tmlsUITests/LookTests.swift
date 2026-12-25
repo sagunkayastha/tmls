@@ -145,7 +145,8 @@ final class LookTests: XCTestCase {
         openList()
 
         for name in ["api-refactor", "search-index", "demo", "greeting", "notes-cli", "web-page"] {
-            appears(any("session \(name)"), name)
+            // Some of GitHub's Macs take half a minute for the first list
+            appears(any("session \(name)"), name, within: 90)
         }
         // From here on a fault does not hide the next one
         continueAfterFailure = true
@@ -355,6 +356,9 @@ final class LookTests: XCTestCase {
                 try shot("\(page.lowercased())-\(look)")
             }
             app.buttons["Done"].firstMatch.tap()
+            openList()
+            try shot("chat-\(look)")
+            any("listButton").tap()
         }
         try appearance("light")
         for theme in ["clay", "slate", "forest", "black", "contrast"] {

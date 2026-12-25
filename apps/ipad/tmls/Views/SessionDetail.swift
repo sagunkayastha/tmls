@@ -75,6 +75,7 @@ struct DetailBar: ToolbarContent {
                 }
                 .pickerStyle(.segmented)
                 .labelStyle(.iconOnly)
+                .foregroundStyle(Color.primary)
                 // By itself it takes the whole bar
                 .frame(width: 120)
             }
@@ -105,7 +106,7 @@ struct LookMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Look", systemImage: "square.on.square")
+            Label("Look", systemImage: "square.on.square").foregroundStyle(Color.primary)
         }
         .tint(Color.primary)
         .accessibilityIdentifier("look")

@@ -51,15 +51,20 @@ struct StartSettings: View {
             guard groups.isEmpty else { return }
             (main, groups) = (app.main, app.groups.map(\.settings))
         }
-        .onDisappear {
-            let clean = groups.map { group in
-                var clean = group
-                clean.name = group.name.trimmingCharacters(in: .whitespaces)
-                clean.folder = group.folder.trimmingCharacters(in: .whitespaces)
-                return clean
-            }
-            app.saveStart(main: main, groups: clean)
+        // At once: a sheet that is closed may not say so to the page in it
+        .onChange(of: main) { save() }
+        .onChange(of: groups) { save() }
+    }
+
+    private func save() {
+        guard !groups.isEmpty else { return }
+        let clean = groups.map { group in
+            var clean = group
+            clean.name = group.name.trimmingCharacters(in: .whitespaces)
+            clean.folder = group.folder.trimmingCharacters(in: .whitespaces)
+            return clean
         }
+        app.saveStart(main: main, groups: clean)
     }
 
     /// Those that run now, and the chosen one even if it does not
