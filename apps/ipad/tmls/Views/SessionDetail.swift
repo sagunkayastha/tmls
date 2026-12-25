@@ -59,7 +59,7 @@ struct DetailBar: ToolbarContent {
                     }
                     .padding(.horizontal, 4)
                 }
-                .tint(.primary)
+                .tint(Color.primary)
                 .accessibilityIdentifier("nextQuestion")
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -87,7 +87,7 @@ struct DetailBar: ToolbarContent {
                         if window.showsFiles { window.closeFiles() } else { window.showsFiles = true }
                     }
                 }
-                .tint(.primary)
+                .tint(Color.primary)
                 .accessibilityIdentifier("filesButton")
             }
         }
@@ -107,7 +107,7 @@ struct LookMenu: View {
         } label: {
             Label("Look", systemImage: "square.on.square")
         }
-        .tint(.primary)
+        .tint(Color.primary)
         .accessibilityIdentifier("look")
     }
 }
@@ -120,7 +120,7 @@ struct HomeBar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button("Sessions", systemImage: "sidebar.left") { withAnimation(.snappy(duration: 0.3)) { window.showsList.toggle() } }
-                .tint(.primary)
+                .tint(Color.primary)
                 .accessibilityIdentifier("listButton")
         }
         ToolbarSpacer(.fixed, placement: .topBarLeading)
@@ -139,7 +139,7 @@ struct HomeBar: ToolbarContent {
         ToolbarSpacer(.fixed, placement: .topBarLeading)
         ToolbarItem(placement: .topBarLeading) {
             Button("Settings", systemImage: "gearshape") { window.showSettings() }
-                .tint(.primary)
+                .tint(Color.primary)
                 .accessibilityIdentifier("settingsButton")
         }
     }

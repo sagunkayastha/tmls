@@ -58,6 +58,9 @@ final class WindowModel {
     /// What is open in the files panel, on top of its list
     var stops: [FileStop] = []
     var showsSettings = false
+    var showsNew = false
+    /// The session the user is asked about before it ends
+    var ending: SessionID?
     var settingsPage = SettingsView.Page.look
     private(set) var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .split
     /// The card in front in the look with one question at a time

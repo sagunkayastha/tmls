@@ -850,9 +850,19 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
     func close() 
     
     /**
+     * Ends the session and everything that runs in it. Not one that runs elsewhere.
+     */
+    func endSession(name: String) async throws 
+    
+    /**
      * What a path is that a session named. A relative one starts where the session is.
      */
     func findFile(name: String, path: String) async throws  -> HostFile
+    
+    /**
+     * The names of the folders in `folder`; `~/` in front is the home folder.
+     */
+    func foldersIn(folder: String) async throws  -> [String]
     
     /**
      * Reads the four files about a group of sessions in `folder` on the host; `~/` in front is the home folder.
@@ -874,6 +884,11 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
      * What a Claude session shows right now
      */
     func look(name: String, pane: String?) async throws  -> Look
+    
+    /**
+     * The folders and agents to choose from for a new session.
+     */
+    func places() async throws  -> Places
     
     /**
      * Puts a file of this device where the session can read it. Returns its path there.
@@ -914,6 +929,12 @@ public protocol HostLinkProtocol: AnyObject, Sendable {
      * The session the user is looking at: it never counts as unread or as done unseen
      */
     func setFront(name: String?) 
+    
+    /**
+     * Starts a session in `folder` and types `command` into its shell, as tmls does; none is only
+     * the shell. Without a name it gets the one of the repository or folder. Returns the name.
+     */
+    func startSession(folder: String, name: String?, command: [String]) async throws  -> String
     
 }
 /**
@@ -1024,6 +1045,25 @@ open func close()  {try! rustCall() {
 }
     
     /**
+     * Ends the session and everything that runs in it. Not one that runs elsewhere.
+     */
+open func endSession(name: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_end_session(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(name)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
      * What a path is that a session named. A relative one starts where the session is.
      */
 open func findFile(name: String, path: String)async throws  -> HostFile  {
@@ -1038,6 +1078,25 @@ open func findFile(name: String, path: String)async throws  -> HostFile  {
             completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeHostFile_lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
+     * The names of the folders in `folder`; `~/` in front is the home folder.
+     */
+open func foldersIn(folder: String)async throws  -> [String]  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_folders_in(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(folder)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterSequenceString.lift,
             errorHandler: FfiConverterTypeActError_lift
         )
 }
@@ -1115,6 +1174,25 @@ open func look(name: String, pane: String?)async throws  -> Look  {
             completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterTypeLook_lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
+}
+    
+    /**
+     * The folders and agents to choose from for a new session.
+     */
+open func places()async throws  -> Places  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_places(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePlaces_lift,
             errorHandler: FfiConverterTypeActError_lift
         )
 }
@@ -1240,6 +1318,26 @@ open func setFront(name: String?)  {try! rustCall() {
         FfiConverterOptionString.lower(name),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Starts a session in `folder` and types `command` into its shell, as tmls does; none is only
+     * the shell. Without a name it gets the one of the repository or folder. Returns the name.
+     */
+open func startSession(folder: String, name: String?, command: [String])async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_mobile_core_fn_method_hostlink_start_session(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(folder),FfiConverterOptionString.lower(name),FfiConverterSequenceString.lower(command)
+                )
+            },
+            pollFunc: ffi_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeActError_lift
+        )
 }
     
 
@@ -2948,6 +3046,135 @@ public func FfiConverterTypeLook_lift(_ buf: RustBuffer) throws -> Look {
 }
 
 
+/**
+ * A folder of the host, under its home written with `~`
+ */
+public struct Place: Equatable, Hashable {
+    public var path: String
+    /**
+     * Claude starts there without its question whether to trust the folder; `None`: not known
+     */
+    public var trusted: Bool?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, 
+        /**
+         * Claude starts there without its question whether to trust the folder; `None`: not known
+         */trusted: Bool?) {
+        self.path = path
+        self.trusted = trusted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Place: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Place {
+        return
+            try Place(
+                path: FfiConverterString.read(from: &buf), 
+                trusted: FfiConverterOptionBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Place, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterOptionBool.write(value.trusted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlace_lift(_ buf: RustBuffer) throws -> Place {
+    return try FfiConverterTypePlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePlace_lower(_ value: Place) -> RustBuffer {
+    return FfiConverterTypePlace.lower(value)
+}
+
+
+public struct Places: Equatable, Hashable {
+    /**
+     * Folders of the newest prompts and of open sessions, then the others that are trusted
+     */
+    public var folders: [Place]
+    /**
+     * The host's own presets first, as they stand in its file
+     */
+    public var starters: [Starter]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Folders of the newest prompts and of open sessions, then the others that are trusted
+         */folders: [Place], 
+        /**
+         * The host's own presets first, as they stand in its file
+         */starters: [Starter]) {
+        self.folders = folders
+        self.starters = starters
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Places: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePlaces: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Places {
+        return
+            try Places(
+                folders: FfiConverterSequenceTypePlace.read(from: &buf), 
+                starters: FfiConverterSequenceTypeStarter.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Places, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePlace.write(value.folders, into: &buf)
+        FfiConverterSequenceTypeStarter.write(value.starters, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePlaces_lift(_ buf: RustBuffer) throws -> Places {
+    return try FfiConverterTypePlaces.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePlaces_lower(_ value: Places) -> RustBuffer {
+    return FfiConverterTypePlaces.lower(value)
+}
+
+
 public struct SessionRow: Equatable, Hashable {
     public var name: String
     public var state: SessionState
@@ -3081,6 +3308,69 @@ public func FfiConverterTypeSessionRow_lift(_ buf: RustBuffer) throws -> Session
 
 
 /**
+ * Something a new session can start
+ */
+public struct Starter: Equatable, Hashable {
+    public var name: String
+    /**
+     * Empty: only a shell
+     */
+    public var command: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, 
+        /**
+         * Empty: only a shell
+         */command: [String]) {
+        self.name = name
+        self.command = command
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Starter: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStarter: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Starter {
+        return
+            try Starter(
+                name: FfiConverterString.read(from: &buf), 
+                command: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Starter, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceString.write(value.command, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStarter_lift(_ buf: RustBuffer) throws -> Starter {
+    return try FfiConverterTypeStarter.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStarter_lower(_ value: Starter) -> RustBuffer {
+    return FfiConverterTypeStarter.lower(value)
+}
+
+
+/**
  * Where to attach
  */
 public struct Target: Equatable, Hashable {
@@ -3169,6 +3459,11 @@ enum ActError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case Failed(detail: String
     )
     /**
+     * Not started, with the reason for the user
+     */
+    case Refused(why: String
+    )
+    /**
      * It waits for an answer: a message would answer it
      */
     case Asks
@@ -3226,12 +3521,15 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
         case 3: return .Failed(
             detail: try FfiConverterString.read(from: &buf)
             )
-        case 4: return .Asks
-        case 5: return .NoMessageBox
-        case 6: return .BadInput
-        case 7: return .NotThere
-        case 8: return .Draft
-        case 9: return .Elsewhere
+        case 4: return .Refused(
+            why: try FfiConverterString.read(from: &buf)
+            )
+        case 5: return .Asks
+        case 6: return .NoMessageBox
+        case 7: return .BadInput
+        case 8: return .NotThere
+        case 9: return .Draft
+        case 10: return .Elsewhere
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3257,28 +3555,33 @@ public struct FfiConverterTypeActError: FfiConverterRustBuffer {
             FfiConverterString.write(detail, into: &buf)
             
         
-        case .Asks:
+        case let .Refused(why):
             writeInt(&buf, Int32(4))
+            FfiConverterString.write(why, into: &buf)
+            
         
-        
-        case .NoMessageBox:
+        case .Asks:
             writeInt(&buf, Int32(5))
         
         
-        case .BadInput:
+        case .NoMessageBox:
             writeInt(&buf, Int32(6))
         
         
-        case .NotThere:
+        case .BadInput:
             writeInt(&buf, Int32(7))
         
         
-        case .Draft:
+        case .NotThere:
             writeInt(&buf, Int32(8))
         
         
-        case .Elsewhere:
+        case .Draft:
             writeInt(&buf, Int32(9))
+        
+        
+        case .Elsewhere:
+            writeInt(&buf, Int32(10))
         
         }
     }
@@ -4130,6 +4433,30 @@ fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -4327,6 +4654,31 @@ fileprivate struct FfiConverterSequenceTypeHostFile: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePlace: FfiConverterRustBuffer {
+    typealias SwiftType = [Place]
+
+    public static func write(_ value: [Place], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePlace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Place] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Place]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePlace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSessionRow: FfiConverterRustBuffer {
     typealias SwiftType = [SessionRow]
 
@@ -4344,6 +4696,31 @@ fileprivate struct FfiConverterSequenceTypeSessionRow: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSessionRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStarter: FfiConverterRustBuffer {
+    typealias SwiftType = [Starter]
+
+    public static func write(_ value: [Starter], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStarter.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Starter] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Starter]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStarter.read(from: &buf))
         }
         return seq
     }
@@ -4482,7 +4859,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mobile_core_checksum_method_hostlink_close() != 39924) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_mobile_core_checksum_method_hostlink_end_session() != 21331) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_mobile_core_checksum_method_hostlink_find_file() != 12601) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_folders_in() != 11175) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_group_files() != 34719) {
@@ -4495,6 +4878,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_look() != 60297) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_places() != 27235) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_put_file() != 54145) {
@@ -4519,6 +4905,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlink_set_front() != 28055) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mobile_core_checksum_method_hostlink_start_session() != 63222) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mobile_core_checksum_method_hostlistener_log() != 51736) {

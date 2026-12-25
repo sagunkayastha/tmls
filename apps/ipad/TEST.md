@@ -12,6 +12,11 @@ question about the folder in the terminal first.
 - [ ] Settings (gear, or Cmd+,) > About shows the build number of this `.ipa`
 - [ ] After an update: the public key is still the same, the hosts are still there, no question about a known host's key
 
+## New session
+- [ ] The + over the session list, or Cmd+N: computer, folder (recent and trusted first), agent, name, first message; it opens by itself
+- [ ] A folder Claude does not trust yet: the form says so, and Claude's question stands in the terminal, unanswered. After the answer the first message goes out
+- [ ] Long press on a session > End Session… asks first; a main session or one named after it wants its name typed
+
 ## Settings
 - [ ] Look: a tap on a theme changes the whole app at once; light, dark or the iPad's own; accent colour
 - [ ] Look: both sliders change the sample and the chat, code and terminal behind it; the chat stays where it was

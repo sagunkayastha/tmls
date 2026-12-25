@@ -16,6 +16,7 @@ use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 use crate::chat::{Conversation, read_script};
 use crate::connection::{CHECK_LIMIT, Connection, RUNTIME, exec, quote, reach};
 use crate::elsewhere::{Elsewhere, Program, READ_CONFIG, has_draft, programs};
+use crate::places::{self, PLACES, Places};
 use crate::{Asking, ChatItem, CloseReason, Dialog, GroupFiles, HostFile, Login, dialog, files, home};
 
 const LIST_EVERY: Duration = Duration::from_secs(5);
@@ -101,6 +102,8 @@ pub enum ActError {
     Dropped,
     /// The host said no
     Failed { detail: String },
+    /// Not started, with the reason for the user
+    Refused { why: String },
     /// It waits for an answer: a message would answer it
     Asks,
     /// The agent has no message box on its screen
@@ -597,6 +600,83 @@ impl HostLink {
                 why => why,
             })?;
             client_core::files::parse_located(&out).and_then(files::located).ok_or(ActError::NotThere)
+        })
+        .await
+    }
+
+    /// The folders and agents to choose from for a new session.
+    pub async fn places(&self) -> Result<Places, ActError> {
+        let connection = self.shared.connection()?;
+        finish(async move { Ok(places::places(&run(&connection, &sh(PLACES), Vec::new(), CHAT_LIMIT).await?)) }).await
+    }
+
+    /// The names of the folders in `folder`; `~/` in front is the home folder.
+    pub async fn folders_in(&self, folder: String) -> Result<Vec<String>, ActError> {
+        let script = places::inside_script(&folder).ok_or(ActError::BadInput)?;
+        let connection = self.shared.connection()?;
+        finish(async move { Ok(places::inside(&run(&connection, &sh(&script), Vec::new(), ACT_LIMIT).await?)) }).await
+    }
+
+    /// Starts a session in `folder` and types `command` into its shell, as tmls does; none is only
+    /// the shell. Without a name it gets the one of the repository or folder. Returns the name.
+    pub async fn start_session(&self, folder: String, name: Option<String>, command: Vec<String>) -> Result<String, ActError> {
+        let refused = |why: String| ActError::Refused { why };
+        if !places::is_folder(&folder) || command.iter().any(|word| word.chars().any(char::is_control)) {
+            return Err(ActError::BadInput);
+        }
+        let given = name.map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
+        if let Some(name) = &given {
+            tmux::valid_session_name(name).map_err(refused)?;
+        }
+        let connection = self.shared.connection()?;
+        let (orders, shared) = (self.orders.clone(), self.shared.clone());
+        finish(async move {
+            let first = match &given {
+                Some(name) => name.clone(),
+                None => {
+                    let ask = on_host(tmux::derived_name_argv(HOST, &folder, NOT_HERE));
+                    places::usable(&run(&connection, &sh(&ask), Vec::new(), ACT_LIMIT).await?)
+                }
+            };
+            let mut name = first.clone();
+            for number in 2.. {
+                // A session elsewhere has the name in the list too
+                let taken = shared.program(&name).is_some();
+                let (status, said) = if taken { (Some(3), String::new()) } else {
+                    let new = tmux::NewSession {
+                        host: HOST.into(), folder: folder.clone(), name: name.clone(),
+                        start: tmux::Start::Preset(command.clone()), size: Some((120, 40)),
+                    };
+                    let ran = exec(&connection, &sh(&on_host(tmux::new_session_argv(&new, NOT_HERE))), Vec::new(), ACT_LIMIT)
+                        .await.map_err(|_| ActError::Dropped)?;
+                    (ran.status, String::from_utf8_lossy(&ran.out).trim().to_string())
+                };
+                let taken = taken || (status == Some(3) && said.ends_with("already exists"));
+                match status {
+                    Some(0) => break,
+                    _ if taken && given.is_none() && number < 100 => name = format!("{first}-{number}"),
+                    _ if taken => return Err(refused(format!("a session named {name} already exists"))),
+                    Some(3) => return Err(refused(said)),
+                    status => return Err(ActError::Failed { detail: format!("status {status:?}") }),
+                }
+            }
+            shared.ask(&orders);
+            Ok(name)
+        })
+        .await
+    }
+
+    /// Ends the session and everything that runs in it. Not one that runs elsewhere.
+    pub async fn end_session(&self, name: String) -> Result<(), ActError> {
+        if self.shared.program(&name).is_some() {
+            return Err(ActError::Elsewhere);
+        }
+        let connection = self.shared.connection()?;
+        let (orders, shared) = (self.orders.clone(), self.shared.clone());
+        finish(async move {
+            run(&connection, &on_host(tmux::kill_argv(&key(&name), NOT_HERE)), Vec::new(), ACT_LIMIT).await?;
+            shared.ask(&orders);
+            Ok(())
         })
         .await
     }

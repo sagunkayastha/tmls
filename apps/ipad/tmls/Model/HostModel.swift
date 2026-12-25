@@ -172,6 +172,33 @@ final class HostModel: Identifiable {
         link?.readAlong(names: Array(along.keys))
     }
 
+    // MARK: new sessions
+
+    func places() async throws -> Places {
+        guard let link else { throw ActError.NotConnected }
+        return try await link.places()
+    }
+
+    func folders(in path: String) async throws -> [String] {
+        guard let link else { throw ActError.NotConnected }
+        return try await link.foldersIn(folder: path)
+    }
+
+    /// Ends when the list has it, or after a while without. `message` goes out once Claude has its
+    /// message box on the screen.
+    func start(in folder: String, name: String, command: [String], message: String) async throws -> SessionID {
+        guard let link else { throw ActError.NotConnected }
+        let id = SessionID(host: self.id, name: try await link.startSession(folder: folder, name: name, command: command))
+        for _ in 0..<50 where app.session(id) == nil { try? await Task.sleep(for: .milliseconds(200)) }
+        if let session = app.session(id) { session.sendFirst(message) } else if !message.isEmpty { throw ActError.Refused(why: "\(id.name) was started, but it is not in the list yet. The first message was not sent.") }
+        return id
+    }
+
+    func end(_ name: String) async throws {
+        guard let link else { throw ActError.NotConnected }
+        try await link.endSession(name: name)
+    }
+
     // MARK: from the link
 
     fileprivate func logged(_ line: String) { app.log.add(line) }

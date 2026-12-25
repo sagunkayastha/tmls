@@ -71,6 +71,13 @@ final class AppModel {
             ?? (group.id == 0 ? main : nil)
     }
 
+    /// A main session, or one named after it such as "shop-build" after "shop"
+    func isImportant(_ id: SessionID) -> Bool {
+        let name = id.name.lowercased()
+        return ([main] + groups.map { main(of: $0) }).compactMap { $0?.name.lowercased() }
+            .contains { name == $0 || name.hasPrefix($0 + "-") }
+    }
+
     /// The first half that names the session
     func group(of session: SessionModel) -> GroupModel? { groups.first { $0.has(session.row.name) } }
 

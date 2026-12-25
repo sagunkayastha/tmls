@@ -13,6 +13,7 @@ mod elsewhere;
 mod files;
 mod home;
 mod link;
+mod places;
 mod session;
 mod writing;
 
@@ -21,6 +22,7 @@ pub use dialog::{Asking, Choice, Dialog};
 pub use files::{HostFile, paths_in};
 pub use home::{FileBlock, FileItem, GroupFiles};
 pub use link::{ActError, Answer, Answered, Chat, HostLink, HostListener, HostState, Look, SessionRow, SessionState};
+pub use places::{Place, Places, Starter};
 pub use session::Session;
 
 use russh::keys::{Algorithm, HashAlg, PrivateKey, ssh_key::LineEnding};

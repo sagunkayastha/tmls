@@ -382,6 +382,10 @@ fn a_session_elsewhere_is_like_the_others() {
     });
     assert!(items.iter().any(|item| item.kind == ChatKind::User && item.text == text), "{items:?}");
 
+    // Its own program runs it: it is not ended from here, and its name is taken
+    assert_eq!(now(link.end_session("Boss".into())), Err(ActError::Elsewhere));
+    assert!(matches!(now(link.start_session("~".into(), Some("Boss".into()), Vec::new())), Err(ActError::Refused { .. })));
+
     // Words that stand in the box stay there, alone
     eventually("the box", || screen().contains("Noted.\n"));
     far(&["send-keys", "-t", "=Boss:", "-l", "half a thought"]);
@@ -419,4 +423,45 @@ fn a_file_of_this_device_goes_to_the_host() {
     assert!(std::fs::read(&path).unwrap() == data);
     assert_ne!(put("My photo.JPG", vec![1]).unwrap(), path);
     assert_eq!(put("empty", Vec::new()), Err(ActError::BadInput));
+}
+
+#[test]
+fn starts_and_ends_a_session() {
+    let host = Host::new();
+    let home = host.dir.join("home");
+    for folder in ["shop/my.app", "shop/b", ".hidden"] {
+        std::fs::create_dir_all(home.join(folder)).unwrap();
+    }
+    std::fs::create_dir_all(home.join(".config/tmls")).unwrap();
+    std::fs::write(home.join(".config/tmls/agent-presets.json"), r#"{"zed": ["zed", "--now"], "all": ["claude", "--all"]}"#).unwrap();
+    std::fs::write(home.join(".claude.json"),
+        format!(r#"{{"projects": {{"{}/shop": {{"hasTrustDialogAccepted": true}}}}}}"#, home.display())).unwrap();
+    let (link, app) = start(&host);
+    app.wait("shell", |t| t.rows.iter().any(|r| r.name == "work").then_some(()));
+
+    let places = now(link.places()).unwrap();
+    assert_eq!(places.folders[0].path, "~");
+    assert!(places.folders.iter().any(|f| f.path == "~/shop" && f.trusted == Some(true)), "{:?}", places.folders);
+    assert_eq!(places.starters.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["zed", "all", "claude", "codex", "opencode", "shell"]);
+    assert_eq!(now(link.folders_in("~".into())), Ok(vec!["shop".to_string()]));
+    assert_eq!(now(link.folders_in("~/shop".into())), Ok(vec!["b".to_string(), "my.app".to_string()]));
+
+    let new = |folder: &str, name: Option<&str>, command: &[&str]| {
+        now(link.start_session(folder.into(), name.map(Into::into), command.iter().map(|w| w.to_string()).collect()))
+    };
+    // Its name comes from the folder, and a second one gets a number
+    assert_eq!(new("~/shop/my.app", None, &["printf", "%s ", "it's", "$HOME"]), Ok("my-app".into()));
+    assert_eq!(new("~/shop/my.app", None, &[]), Ok("my-app-2".into()));
+    app.wait("both", |t| ["my-app", "my-app-2"].iter().all(|n| t.rows.iter().any(|r| r.name == *n)).then_some(()));
+    eventually("the command as it was given", || host.screen("my-app").lines().any(|line| line.starts_with("it's $HOME")));
+    assert_eq!(ok(host.tmux().args(["display-message", "-p", "-t", "=my-app:", "#{pane_current_path}"])),
+        home.join("shop/my.app").display().to_string());
+    let refused = |why: &str| Err(ActError::Refused { why: why.into() });
+    assert_eq!(new("~", Some("work"), &[]), refused("a session named work already exists"));
+    assert_eq!(new("~/none", Some("x"), &[]), refused("no such folder: ~/none"));
+    assert_eq!(new("~", Some("a:b"), &[]), refused("names can't contain : or ."));
+
+    assert_eq!(now(link.end_session("my-app".into())), Ok(()));
+    app.wait("the end of one", |t| (!t.rows.iter().any(|r| r.name == "my-app") && t.rows.iter().any(|r| r.name == "my-app-2")).then_some(()));
+    assert!(matches!(now(link.end_session("my-app".into())), Err(ActError::Failed { .. })));
 }

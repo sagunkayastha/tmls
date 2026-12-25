@@ -30,8 +30,16 @@ extension FocusedValues {
 struct SessionCommands: Commands {
     let app: AppModel
     @FocusedValue(\.window) private var window
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Session…") { window?.showsNew = true }
+                .keyboardShortcut("n")
+                .disabled(window == nil || app.hosts.isEmpty)
+            Button("New Window") { openWindow(id: "main") }
+                .keyboardShortcut("n", modifiers: [.command, .option])
+        }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { window?.showSettings() }
                 .keyboardShortcut(",")
@@ -72,6 +80,8 @@ struct SessionCommands: Commands {
             Divider()
             Button("Refresh") { app.refresh() }
                 .keyboardShortcut("r")
+            Button("End Session…", role: .destructive) { window?.ending = window?.open }
+                .disabled(app.session(window?.open)?.canEnd != true)
         }
     }
 }
@@ -136,6 +146,13 @@ struct RootView: View {
                     .environment(window)
                     .modifier(Styled(preferences: app.preferences))
             }
+            .sheet(isPresented: $window.showsNew) {
+                NewSessionView()
+                    .environment(app)
+                    .environment(window)
+                    .modifier(Styled(preferences: app.preferences))
+            }
+            .modifier(EndQuestion())
             .background { WindowStyle(style: app.preferences.style) }
             .modifier(Styled(preferences: app.preferences))
             .alert("New host", isPresented: $asksTrust, presenting: toTrust) { host in
@@ -162,6 +179,6 @@ struct RootView: View {
     /// The host to ask about now. None while the settings or the question before is up: an
     /// alert that comes at the same moment is lost.
     private var nextToTrust: HostModel.ID? {
-        asksTrust || window.showsSettings ? nil : app.hostToTrust?.id
+        asksTrust || window.showsSettings || window.showsNew ? nil : app.hostToTrust?.id
     }
 }

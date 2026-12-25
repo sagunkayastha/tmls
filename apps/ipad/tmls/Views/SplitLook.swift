@@ -49,6 +49,9 @@ struct SessionList: View {
                                                 openWindow(id: "main", value: session.id)
                                             }
                                         }
+                                        if session.canEnd {
+                                            Button("End Session…", systemImage: "xmark.circle", role: .destructive) { window.ending = session.id }
+                                        }
                                     }
                             } else {
                                 // Ended while the rows are held: its place stays until they move again
@@ -87,6 +90,12 @@ struct SessionList: View {
         .navigationTitle("Sessions")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("New Session", systemImage: "plus") { window.showsNew = true }
+                    .tint(Color.primary)
+                    .disabled(app.hosts.isEmpty)
+                    .accessibilityIdentifier("newSession")
+            }
         }
     }
 

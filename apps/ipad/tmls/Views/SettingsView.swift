@@ -254,6 +254,7 @@ private struct AboutSettings: View {
     }()
 
     private static let news = [
+        "Start a session with the + over the list, and end one with a long press on it",
         "Settings in one place, with themes, accent colour and text sizes",
         "Photos, camera and files with a message: the + beside it",
         "A computer can be reached through another one",

@@ -1871,6 +1871,7 @@ dependencies = [
  "client-core",
  "rand",
  "russh",
+ "serde",
  "serde_json",
  "tokio",
  "uniffi",

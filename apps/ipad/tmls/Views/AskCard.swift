@@ -99,7 +99,7 @@ struct AskCard: View {
                     Text("Reject").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .tint(.primary)
+                .tint(Color.primary)
                 Button { session.answer(dialog, number: 1) } label: {
                     Text("Approve").frame(maxWidth: .infinity)
                 }
@@ -113,7 +113,7 @@ struct AskCard: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.circle)
-                    .tint(.primary)
+                    .tint(Color.primary)
                 }
             }
             .fontWeight(.semibold)

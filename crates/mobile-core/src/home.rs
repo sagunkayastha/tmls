@@ -52,7 +52,7 @@ pub(crate) fn read_script(folder: &str) -> Option<String> {
 }
 
 /// `folder` as one word for the host's shell, or `None` when it is no usable path
-fn folder_word(folder: &str) -> Option<String> {
+pub(crate) fn folder_word(folder: &str) -> Option<String> {
     if folder.is_empty() || folder.chars().any(char::is_control) {
         return None;
     }

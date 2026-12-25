@@ -84,6 +84,8 @@ final class SessionModel: Identifiable {
     var isClaude: Bool { row.agent == "claude" }
     /// Chat and message box; other sessions have the terminal only
     var hasChat: Bool { row.chat != nil }
+    /// Not one that a program of its own runs
+    var canEnd: Bool { row.attach == nil && hostState == .online }
 
     /// The host object, for a terminal of its own
     func terminalTarget() -> Target? {
@@ -224,6 +226,15 @@ final class SessionModel: Identifiable {
         sendQueued()
     }
 
+    /// The first message of a new session: it waits until Claude is there. What is left of an older
+    /// session with this name is not for this one, and does not go out by itself.
+    func sendFirst(_ text: String) {
+        for at in outgoing.indices { outgoing[at].state = .failed("Not sent: it was for an earlier session with this name.") }
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { outgoing.append(Outgoing(text: text, chat: nil, state: .queued)) }
+        _ = saveOutgoing()
+    }
+
     /// Something to send, and every file is on the host
     var canSubmit: Bool {
         attachments.allSatisfy { if case .there = $0.state { true } else { false } }
@@ -277,6 +288,9 @@ final class SessionModel: Identifiable {
                 _ = await readChat()
             } catch ActError.Asks, ActError.NotConnected {
                 // Neither of them typed anything
+                set(message, .queued)
+            } catch ActError.NoMessageBox where outgoing.contains(where: { $0.id == message && $0.chat == nil }) {
+                // A new session's first message: Claude still starts
                 set(message, .queued)
             } catch {
                 fail(message, (error as? ActError)?.words ?? error.localizedDescription)
@@ -414,6 +428,7 @@ extension ActError {
         case .NotConnected: "No connection to the host."
         case .Dropped: "The connection dropped on the way. Look in the terminal whether it arrived."
         case let .Failed(detail): "The host said no (\(detail))."
+        case let .Refused(why): why.prefix(1).uppercased() + why.dropFirst() + "."
         case .Asks: "It waits for an answer first."
         case .NoMessageBox: "Its message box is not on the screen. Use the terminal."
         case .BadInput: "This cannot be sent."

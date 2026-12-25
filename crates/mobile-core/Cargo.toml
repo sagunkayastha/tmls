@@ -20,6 +20,7 @@ required-features = ["bindgen"]
 
 [dependencies]
 client-core = { path = "../client-core" }
+serde = "1"
 serde_json = "1"
 # ring instead of the default aws-lc-rs: builds for iOS without cmake. No RSA: Ed25519 and ECDSA host keys.
 russh = { version = "=0.67.1", default-features = false, features = [
