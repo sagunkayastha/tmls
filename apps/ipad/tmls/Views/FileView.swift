@@ -240,7 +240,7 @@ enum CodeColours {
         """.split(separator: " ").joined(separator: "|")
 
     static func coloured(_ text: String, name: String) -> NSAttributedString {
-        let size = UIFontMetrics(forTextStyle: .callout).scaledValue(for: 15)
+        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17)
         let result = NSMutableAttributedString(string: text, attributes: [
             .font: UIFont.monospacedSystemFont(ofSize: size, weight: .regular), .foregroundColor: UIColor.label,
         ])
