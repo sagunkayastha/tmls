@@ -24,7 +24,7 @@ STATUS = os.path.join(HOME, "sessions", f"{os.getpid()}.json")
 TOPICS = {
     "ask": ("Split the orders table", "Make payments a table of their own.",
             "I will move the payment columns first, then change the two queries that read them.",
-            "All **12 tests** pass. The next step changes the staging database, so I need your yes."),
+            "All **12 tests** pass. The plan is in `plan.md`, the drawing in chart.png. The next step changes the staging database, so I need your yes."),
     "edit": ("Fix the greeting", "The greeting has a typo.",
              "I found it in `greeting.txt`.", "One word changes:"),
     "menu": ("Choose a colour", "Give the page an accent colour.", "Two fit well.", "Which one do you like?"),

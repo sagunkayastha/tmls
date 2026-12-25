@@ -167,9 +167,9 @@ mod tests {
 
     #[test]
     fn sorts_and_drops_what_is_no_file() {
-        let out = "/home/me/shop\n5\t10\t81a4\t/a/old.txt\n9\t20\t81a4\t/a/new\tname.txt\n9\t20\t81a4\t/a/new\tname.txt\n7\t0\t41ed\t/a/dir\n7\t0\t11ed\t/a/pipe\nnoise\n";
+        let out = "/srv/shop\n5\t10\t81a4\t/a/old.txt\n9\t20\t81a4\t/a/new\tname.txt\n9\t20\t81a4\t/a/new\tname.txt\n7\t0\t41ed\t/a/dir\n7\t0\t11ed\t/a/pipe\nnoise\n";
         let files = session_files(out);
-        assert_eq!(files.folder, "/home/me/shop");
+        assert_eq!(files.folder, "/srv/shop");
         assert_eq!(files.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["/a/new\tname.txt", "/a/old.txt"]);
         let all = listed(out);
         assert!(all[0].folder && all.len() == 4);
