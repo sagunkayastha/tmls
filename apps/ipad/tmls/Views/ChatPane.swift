@@ -208,6 +208,8 @@ private struct BlockView: View, Equatable {
     @Environment(\.theme) private var theme
     let block: ChatBlock
 
+    nonisolated static func == (one: BlockView, other: BlockView) -> Bool { one.block == other.block }
+
     var body: some View {
         switch block {
         case let .tools(items):
