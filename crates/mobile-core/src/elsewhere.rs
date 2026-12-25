@@ -62,7 +62,10 @@ pub(crate) struct Program {
 /// The usable entries of what [`READ_CONFIG`] printed
 pub(crate) fn programs(printed: &str) -> Vec<Program> {
     let (text, here) = printed.split_once('\0').unwrap_or((printed, ""));
-    let here = here.trim().split('.').next().unwrap_or("");
+    let here = here.trim();
+    // A Mac calls itself NAME.local: both that and NAME alone mean this computer
+    let short = here.split('.').next().unwrap_or("");
+    let is_here = |name: &str| name.eq_ignore_ascii_case(here) || name.eq_ignore_ascii_case(short);
     let Ok(Value::Object(entries)) = serde_json::from_str(text) else { return Vec::new() };
     // "-..." would reach ssh as an option
     let host = |name: &str| {
@@ -80,13 +83,13 @@ pub(crate) fn programs(printed: &str) -> Vec<Program> {
             let replaces = entry["replaces"].as_array().into_iter().flatten().filter_map(|one| {
                 let (on, name) = one.as_str()?.split_once(':')?;
                 // The way there starts here, so `via` is a name for this computer or for the next one
-                (on.eq_ignore_ascii_case(here) || Some(on) == via.as_deref()).then(|| name.to_string())
+                (is_here(on) || Some(on) == via.as_deref()).then(|| name.to_string())
             });
             Some(Program {
                 run: word("run")?,
                 main: word("main")?,
                 replaces: replaces.collect(),
-                via: via.filter(|via| !via.eq_ignore_ascii_case(here)),
+                via: via.filter(|via| !is_here(via)),
                 ssh,
             })
         })
@@ -211,6 +214,8 @@ mod tests {
         let found = read(r#"{"nas": {"via": "desk", "ssh": "nas-key", "run": "/srv/boss", "main": "Boss", "replaces": ["desk:Boss", "other:Tea"]}}"#);
         assert_eq!((found[0].via.as_deref(), &found[0].replaces[..]), (None, &["Boss".to_string()][..]));
         assert_eq!(found[0].there("ls", false), "ssh -o BatchMode=yes -o ConnectTimeout=5 -o LogLevel=ERROR 'nas-key' 'ls'");
+        let whole = read(r#"{"nas": {"via": "Desk.lan", "ssh": "nas-key", "run": "boss", "main": "Boss", "replaces": ["desk.lan:Boss"]}}"#);
+        assert_eq!((whole[0].via.as_deref(), &whole[0].replaces[..]), (None, &["Boss".to_string()][..]));
         let far = read(r#"{"nas": {"via": "hub", "ssh": "nas", "run": "boss", "main": "Boss"}}"#);
         assert!(far[0].there("ls", true).starts_with("ssh -t -o BatchMode=yes -o ConnectTimeout=5 -o LogLevel=ERROR 'hub' 'ssh -t "));
         for bad in ["", "{", "[]", r#"{"a": {"run": "x"}}"#, r#"{"a": {"run": "x", "main": "B", "ssh": "-oProxyCommand=x"}}"#,

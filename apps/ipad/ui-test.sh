@@ -149,6 +149,16 @@ video=$!
     n=$((n + 1))
   done ) &
 pids="$pids $!"
+# The messages the app holds, each time they change: whether one is missing or only not drawn
+( old=
+  while true; do
+    f=$(xcrun simctl get_app_container "$name" dev.tmls.ipad data 2>/dev/null)/Library/Application\ Support/outbox.json || true
+    new=$(cat "$f" 2>/dev/null) || true
+    [ "$new" = "$old" ] || echo "$(date +%T) $new" >>"$d/shots/outbox.txt"
+    old=$new
+    sleep 2
+  done ) &
+pids="$pids $!"
 # Whether this Mac's own programs hang, as the app's watcher would find them: one line for each
 # that took 2 s and more, and one at the end of each minute
 ( export TMUX_TMPDIR=$d/desk/tmux

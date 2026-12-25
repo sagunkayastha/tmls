@@ -165,7 +165,8 @@ struct ChatPane: View {
             VStack(spacing: 10) {
                 AskCard(session: session) { writing = false }
                 // The question gets the room these two leave
-                OutgoingList(session: session).layoutPriority(1)
+                // One view, not a bare ForEach: a first message there was once not drawn
+                if !session.outgoing.isEmpty { OutgoingList(session: session).layoutPriority(1) }
                 AttachmentList(session: session).layoutPriority(1)
                 MessageBox(session: session, focused: $writing).layoutPriority(1)
             }
@@ -356,32 +357,39 @@ private struct OutgoingList: View {
     @Environment(WindowModel.self) private var window
 
     var body: some View {
-        ForEach(session.outgoing) { message in
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(message.text).lineLimit(2)
-                    status(of: message.state).font(.footnote).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if message.state != .sending, message.state != .sent {
-                    if message.meetsDraft {
-                        Button("Open terminal") { window.show(.terminal, of: session) }.accessibilityIdentifier("openDraft")
-                    }
-                    Button("Send now") { session.send(message.id) }
-                        .disabled(session.asking != .nothing || session.hostState != .online
-                                  || session.outgoing.contains { $0.state == .sending })
-                    Button("Edit", systemImage: "pencil") { session.edit(message.id) }.labelStyle(.iconOnly)
-                }
-                if message.state != .sending {
-                    Button("Remove", systemImage: "xmark") { session.remove(message.id) }.labelStyle(.iconOnly)
-                }
-            }
-            .buttonStyle(.borderless)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(theme.card.colour, in: .rect(cornerRadius: 18))
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+        VStack(spacing: 10) {
+            ForEach(session.outgoing) { row($0) }
         }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("outgoing")
+    }
+
+    private func row(_ message: Outgoing) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(message.text).lineLimit(2)
+                status(of: message.state).font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if message.state != .sending, message.state != .sent {
+                if message.meetsDraft {
+                    Button("Open terminal") { window.show(.terminal, of: session) }.accessibilityIdentifier("openDraft")
+                }
+                Button("Send now") { session.send(message.id) }
+                    .disabled(session.asking != .nothing || session.hostState != .online
+                              || session.outgoing.contains { $0.state == .sending })
+                Button("Edit", systemImage: "pencil") { session.edit(message.id) }.labelStyle(.iconOnly)
+            }
+            if message.state != .sending {
+                Button("Remove", systemImage: "xmark") { session.remove(message.id) }.labelStyle(.iconOnly)
+            }
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(theme.card.colour, in: .rect(cornerRadius: 18))
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private func status(of state: Outgoing.State) -> Text {
