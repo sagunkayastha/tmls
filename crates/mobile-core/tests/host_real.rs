@@ -411,7 +411,7 @@ fn a_session_elsewhere_is_like_the_others() {
 fn a_file_of_this_device_goes_to_the_host() {
     let host = Host::new();
     let (link, app) = start(&host);
-    app.row("work", SessionState::Idle);
+    app.wait("shell", |t| t.rows.iter().any(|r| r.name == "work").then_some(()));
     let data: Vec<u8> = (0..5_000_000u32).map(|n| (n % 251) as u8).collect();
     let put = |name: &str, data: Vec<u8>| now(link.put_file("work".into(), name.into(), data));
     let path = put("My photo.JPG", data.clone()).unwrap();
