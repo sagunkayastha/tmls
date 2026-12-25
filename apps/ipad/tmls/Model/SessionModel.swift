@@ -370,5 +370,8 @@ enum ChatBlock: Identifiable, Equatable, Sendable {
 }
 
 extension ChatItem {
+    /// The user said no: it did not run. Claude Code writes that into the step as an error.
+    var rejected: Bool { failed && output?.hasPrefix("The user doesn't want to proceed with this tool use") == true }
+
     var changesFile: Bool { ["Edit", "MultiEdit", "Write", "NotebookEdit"].contains(text) }
 }

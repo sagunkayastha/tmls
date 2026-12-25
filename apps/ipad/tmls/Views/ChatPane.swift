@@ -16,8 +16,20 @@ struct ChatPane: View {
     /// Wide enough to read, on any width
     static let width: CGFloat = 700
     private static let writingID = "writing"
+    /// The user has scrolled up: the chat does not pull them back to its end
+    @State private var away = false
 
     var body: some View {
+        ScrollViewReader { reader in
+            chat.onChange(of: session.writing) {
+                // The place is still the same block, which has grown out of sight
+                guard !away, !session.writing.isEmpty, place.wrappedValue == nil || place.wrappedValue == Self.writingID else { return }
+                withAnimation(.smooth(duration: 0.25)) { reader.scrollTo(Self.writingID, anchor: .bottom) }
+            }
+        }
+    }
+
+    private var chat: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 ForEach(session.chat) { block in
@@ -58,9 +70,15 @@ struct ChatPane: View {
         }
         .onChange(of: session.writing.isEmpty ? session.chat.last?.id : Self.writingID) { old, new in
             // Follow the end only for someone who is there
-            if place.wrappedValue == nil || place.wrappedValue == old {
+            if !away, place.wrappedValue == nil || place.wrappedValue == old {
                 withAnimation(.smooth) { place.wrappedValue = new }
             }
+        }
+        .onScrollPhaseChange { old, new, context in
+            // Only what fingers and the pointer did, not the chat's own scrolling
+            guard new == .idle, old == .interacting || old == .decelerating else { return }
+            let seen = context.geometry
+            away = seen.visibleRect.maxY < seen.contentSize.height - 60
         }
         .safeAreaBar(edge: .bottom) {
             VStack(spacing: 10) {
@@ -120,7 +138,7 @@ private struct BlockView: View, Equatable {
             case .note, .reply, .tool:
                 Label(item.text, systemImage: item.failed ? "exclamationmark.triangle" : "info.circle")
                     .font(.footnote)
-                    .foregroundStyle(item.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(item.failed && !item.rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                     .textSelection(.enabled)
             }
         }
@@ -156,13 +174,14 @@ private struct ToolsView: View {
         }
     }
 
-    private var failures: Int { items.count { $0.failed } }
+    private var failures: Int { items.count { $0.failed && !$0.rejected } }
 
     /// "Read 4 files, changed 2 files, ran 1 command". A step that still runs, or waits for a yes,
     /// is not done.
     private var summary: String {
-        let items = self.items.filter { $0.output != nil }
-        let open = self.items.count - items.count
+        let items = self.items.filter { $0.output != nil && !$0.rejected }
+        let rejected = self.items.count { $0.rejected }
+        let open = self.items.count - items.count - rejected
         let count = { (names: [String]) in items.count { names.contains($0.text) } }
         let (read, ran) = (count(["Read"]), count(["Bash"]))
         let changed = items.count { $0.changesFile }
@@ -173,6 +192,7 @@ private struct ToolsView: View {
         if ran > 0 { parts.append("ran \(ran) \(ran == 1 ? "command" : "commands")") }
         if other > 0 { parts.append("\(other) other \(other == 1 ? "step" : "steps")") }
         if failures > 0 { parts.append("\(failures) failed") }
+        if rejected > 0 { parts.append("\(rejected) rejected") }
         if open > 0 { parts.append("\(open) \(open == 1 ? "step" : "steps") not finished") }
         let text = parts.joined(separator: ", ")
         return text.prefix(1).uppercased() + text.dropFirst()
@@ -206,7 +226,7 @@ private struct ToolCard: View {
                 Divider()
                 Text(output)
                     .font(.footnote.monospaced())
-                    .foregroundStyle(item.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(item.failed && !item.rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                     .lineLimit(whole ? nil : Self.most)
                     .textSelection(.enabled)
             }

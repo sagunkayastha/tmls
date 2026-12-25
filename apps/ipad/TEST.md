@@ -40,6 +40,8 @@ question about the folder in the terminal first.
 - [ ] Later puts the card at the end; Open session opens its chat; the tiles under the card unfold
 
 ## Chat (Claude sessions)
+- [ ] While a long answer is written the newest line stays in sight above the message box; after scrolling up the chat stays where you are
+- [ ] After Reject the step says "1 rejected", not "1 failed"
 - [ ] The chat opens at its end; scrolling up in a long one is smooth
 - [ ] Bold text, code, tables and links are drawn; "Read 4 files, ran 1 command" unfolds
 - [ ] Scroll up, open another session, come back: the same place. Text in the message box is still there
