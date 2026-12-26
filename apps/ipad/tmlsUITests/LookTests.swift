@@ -717,14 +717,16 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         try phase("move \(name)", within: 120)
         try phase("finger \(name)")
+        // On plain text: upright a block of code stands at the usual height, and scrolls itself
+        let height = name == "upright" ? 0.31 : 0.4
         for _ in 0..<3 {
-            slide(from: 0.3, to: 0.75)
-            slide(from: 0.7, to: 0.25)
+            slide(from: 0.3, to: 0.75, at: height)
+            slide(from: 0.7, to: 0.25, at: height)
         }
         for _ in 0..<3 {
-            slide(from: 0.8, to: 0.35)
+            slide(from: 0.8, to: 0.35, at: height)
             XCTAssertTrue(onScreen(any("closeFiles")), "no files after the slide \(name)")
-            slide(from: 0.3, to: 0.85)
+            slide(from: 0.3, to: 0.85, at: height)
             XCTAssertFalse(onScreen(any("closeFiles")), "files still open \(name)")
         }
         XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
