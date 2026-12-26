@@ -77,8 +77,8 @@ final class WindowModel {
     @ObservationIgnored private(set) weak var endTarget: SessionModel?
     /// A link from outside that is not followed yet
     var link: SessionLink?
-    /// Why a link led nowhere
-    var linkNotice: String?
+    /// Why a link led nowhere, and the link if it is worth another try
+    var linkNotice: (words: String, again: SessionLink?)?
     var settingsPage = SettingsView.Page.look
     private(set) var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .split
     /// The card in front in the look with one question at a time
@@ -266,7 +266,7 @@ final class WindowModel {
                     sure = clock.now + .seconds(3)
                 }
             case let .notYet(words, first):
-                if clock.now > start + .seconds(first ? 60 : 15) { return giveUp(words) }
+                if clock.now > start + .seconds(first ? 60 : 15) { return giveUp(words, again: link) }
             }
             try? await Task.sleep(for: .milliseconds(200))
             // The link stays for the next try
@@ -275,7 +275,7 @@ final class WindowModel {
         self.link = nil
     }
 
-    private func giveUp(_ words: String) { (link, linkNotice) = (nil, words) }
+    private func giveUp(_ words: String, again: SessionLink? = nil) { (link, linkNotice) = (nil, (words, again)) }
 
     var overviewIsOpen: Bool { open == nil && (look == .split || overviewOnTop) }
 

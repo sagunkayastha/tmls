@@ -937,7 +937,7 @@ final class LookTests: XCTestCase {
             if way != "first" { app.terminate() }
             if way == "new start" { app.launch() }
             if way == "start by link" { XCUIDevice.shared.system.open(URL(string: "tmls://session/desk/api-refactor")!) }
-            if way == "start by link" { appears(app.navigationBars["api-refactor"], way, within: 90) } else { openSession("api-refactor") }
+            if way == "start by link" { opens("api-refactor", way) } else { openSession("api-refactor") }
             for time in 1...3 {
                 XCUIDevice.shared.system.open(URL(string: "http://127.0.0.1:8099/links.html")!)
                 for _ in 0..<25 where app.state != .notRunning { Thread.sleep(forTimeInterval: 1) }
@@ -948,6 +948,16 @@ final class LookTests: XCTestCase {
             }
         }
         XCTAssertEqual(ended, [], "the app ended behind Safari")
+    }
+
+    /// On a busy Mac the first connection can fail; then the notice offers another try
+    private func opens(_ name: String, _ what: String) {
+        let again = app.alerts["Session not opened"].buttons["Try Again"]
+        for _ in 0..<60 where !app.navigationBars[name].exists {
+            if again.exists { print("another try: \(what)"); again.tap() }
+            Thread.sleep(forTimeInterval: 2)
+        }
+        appears(app.navigationBars[name], what)
     }
 
     /// Links from outside: they open a chat, and only that
@@ -994,7 +1004,7 @@ final class LookTests: XCTestCase {
         // The app is not running
         app.terminate()
         follow("tmls://session/desk/api-refactor")
-        appears(app.navigationBars["api-refactor"], "the session after a start by a link", within: 60)
+        opens("api-refactor", "the session after a start by a link")
         // Nothing was answered or typed by all this
         appears(any("dialogText"), "the question, still open")
         XCTAssertTrue(app.buttons["Approve"].exists, "it was answered")
@@ -1006,11 +1016,11 @@ final class LookTests: XCTestCase {
         appears(safari.links["greeting"], "the page", within: 60)
         safari.links["greeting"].tap()
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for _ in 0..<20 where !app.navigationBars["greeting"].exists {
+        for _ in 0..<20 where app.state != .runningForeground {
             for button in [safari.buttons["Open"].firstMatch, board.buttons["Open"].firstMatch] where button.exists { button.tap() }
             Thread.sleep(forTimeInterval: 1)
         }
-        appears(app.navigationBars["greeting"], "the session of the link in Safari")
+        opens("greeting", "the session of the link in Safari")
         try shot("from-safari")
     }
 

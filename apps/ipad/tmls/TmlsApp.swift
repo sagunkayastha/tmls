@@ -175,15 +175,16 @@ struct RootView: View {
             }
             .onOpenURL { url in
                 window.link = SessionLink(url)
-                if window.link == nil { window.linkNotice = "The link does not name a session." }
+                if window.link == nil { window.linkNotice = ("The link does not name a session.", nil) }
             }
             .task(id: nextLink) {
                 if let link = nextLink { await window.follow(link) }
             }
             .alert(Text("Session not opened"), isPresented: Binding { window.linkNotice != nil } set: { if !$0 { window.linkNotice = nil } },
-                   presenting: window.linkNotice) { _ in
-                Button("OK", role: .cancel) {}
-            } message: { Text(verbatim: $0) }
+                   presenting: window.linkNotice) { notice in
+                if let again = notice.again { Button("Try Again") { window.link = again } }
+                Button(notice.again == nil ? "OK" : "Cancel", role: .cancel) {}
+            } message: { Text(verbatim: $0.words) }
             .task(id: nextToTrust) {
                 guard nextToTrust != nil else { return }
                 try? await Task.sleep(for: .milliseconds(400))
