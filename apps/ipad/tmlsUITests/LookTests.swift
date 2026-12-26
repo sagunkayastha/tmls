@@ -636,6 +636,19 @@ final class LookTests: XCTestCase {
         try film("box") { try phase("film box") }
         try film("long-button") { try phase("film button long") }
         try film("long-finger") { try finger("long") }
+        try film("long-hold") {
+            try phase("finger hold")
+            let middle = any("chat").frame.midX
+            // Hold at the edge before releasing so the film separates drag from settling.
+            let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+            let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.4))
+            left.press(forDuration: 0.02, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.5)
+            XCTAssertTrue(onScreen(any("look")))
+            XCTAssertEqual(any("chat").frame.midX, middle + 165, accuracy: 1)
+            right.press(forDuration: 0.02, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.5)
+            XCTAssertFalse(onScreen(any("look")))
+            XCTAssertEqual(any("chat").frame.midX, middle, accuracy: 1)
+        }
         openSession("api-refactor")
         if onScreen(any("look")) { any("listButton").tap() }
         Thread.sleep(forTimeInterval: 2)

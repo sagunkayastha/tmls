@@ -54,8 +54,7 @@ struct ChatPane: View {
 
     /// What moves the end of the chat away from the end of the screen
     private struct Extent: Equatable {
-        let content, bottom: CGFloat
-        let container: CGSize
+        let content, bottom, height: CGFloat
     }
 
     var body: some View {
@@ -79,13 +78,11 @@ struct ChatPane: View {
                     BlockView(block: block)
                         // What is already there is not drawn again
                         .equatable()
-                        .frame(maxWidth: Self.width, alignment: .leading)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !session.writing.isEmpty {
                     MarkdownView(blocks: session.writing)
-                        .frame(maxWidth: Self.width, alignment: .leading)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .id(Self.writingID)
                         .accessibilityIdentifier(Self.writingID)
                         .accessibilityAddTraits(.updatesFrequently)
@@ -93,6 +90,9 @@ struct ChatPane: View {
                 }
             }
             .scrollTargetLayout()
+            // Offer the entire stack a stable width while there is room beside the panels.
+            .frame(maxWidth: Self.width)
+            .frame(maxWidth: .infinity)
             .dynamicTypeSize(chatType)
             .padding(.horizontal, 20)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end in
@@ -107,7 +107,7 @@ struct ChatPane: View {
         .scrollPosition($position, anchor: .bottom)
         // The iPad turns, a panel or a question opens, the chat grows: who was at the end stays there
         .onScrollGeometryChange(for: Extent.self) {
-            Extent(content: $0.contentSize.height, bottom: $0.contentInsets.bottom, container: $0.containerSize)
+            Extent(content: $0.contentSize.height, bottom: $0.contentInsets.bottom, height: $0.containerSize.height)
         } action: { _, _ in
             if !away, !moving { position.scrollTo(edge: .bottom) }
         }

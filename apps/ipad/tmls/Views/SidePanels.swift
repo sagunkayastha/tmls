@@ -9,6 +9,7 @@ struct SidePanels<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var size = CGSize(width: 1000, height: 700)
     /// The panel under the finger, and how far the finger has gone
     @State private var moved: (panel: SidePanel, by: CGFloat)?
@@ -22,14 +23,11 @@ struct SidePanels<Content: View>: View {
 
     var body: some View {
         let (list, files) = (shown(.list), shown(.files))
-        let listColumn = columns && window.showsList ? width(.list) : 0
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The width changes when a panel has arrived, not with the finger: a long chat is laid out once
-            .padding(.leading, listColumn)
+            // The centre moves half as far as the edge, including while the finger is down.
+            .padding(.leading, columns ? list : 0)
             .padding(.trailing, columns && window.showsFiles ? columnOfFiles : 0)
-            // The list pushes it
-            .offset(x: columns ? list - listColumn : 0)
             .accessibilityHidden(columns ? window.showsFiles && window.filesFill : window.showsList || window.showsFiles)
             .overlay { dim(columns ? 0 : files / width(.files)) { window.closeFiles() } }
             .overlay(alignment: .trailing) {
@@ -48,9 +46,12 @@ struct SidePanels<Content: View>: View {
                     .frame(width: width(.list))
                     .modifier(PanelEdge(shadow: !columns))
                     // Its shadow is out of sight as well
-                    .offset(x: list * (width(.list) + 40) / width(.list) - width(.list) - 40)
+                    .offset(x: list - width(.list) - (columns ? 0 : 40 * (1 - list / width(.list))))
                     .accessibilityHidden(!window.showsList)
                     .accessibilityAction(.escape) { window.showsList = false }
+            }
+            .transaction(value: [window.showsList, window.showsFiles, window.filesFill]) {
+                if calm { $0.animation = nil }
             }
             .background {
                 // With the keyboard's part: it does not turn the iPad
@@ -105,9 +106,12 @@ struct SidePanels<Content: View>: View {
 
     /// How much of the panel is in sight
     private func shown(_ panel: SidePanel) -> CGFloat {
+        shown(panel, by: moved?.panel == panel ? (moved?.by ?? 0) : 0)
+    }
+
+    private func shown(_ panel: SidePanel, by: CGFloat) -> CGFloat {
         let rest = isOpen(panel) ? width(panel) : 0
-        guard let moved, moved.panel == panel else { return rest }
-        return min(max(rest + (panel == .list ? moved.by : -moved.by), 0), width(panel))
+        return min(max(rest + (panel == .list ? by : -by), 0), width(panel))
     }
 
     /// What a slide that starts at `start` moves, if anything
@@ -129,10 +133,9 @@ struct SidePanels<Content: View>: View {
     }
 
     private func settle(_ panel: SidePanel, by: CGFloat, speed: CGFloat) {
-        moved = (panel, by)
-        let speed = panel == .list ? speed : -speed
-        let opens = shown(panel) + speed * 0.2 > width(panel) / 2
-        withAnimation(.snappy(duration: 0.3)) {
+        let direction: CGFloat = panel == .list ? 1 : -1
+        let opens = shown(panel, by: by) + direction * speed * 0.2 > width(panel) / 2
+        withAnimation(calm ? nil : .smooth(duration: 0.3)) {
             moved = nil
             if panel == .list { window.showsList = opens } else { if opens { window.showsFiles = true } else { window.closeFiles() } }
         }
