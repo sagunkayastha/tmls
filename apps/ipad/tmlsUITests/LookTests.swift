@@ -640,6 +640,110 @@ final class LookTests: XCTestCase {
         try phase("end")
     }
 
+    /// Where the chat stands while a panel is held, beside and under the files, and while reading
+    func testPlaces() throws {
+        try longChat("places")
+        try film("long-hold") {
+            try phase("finger hold")
+            let middle = any("chat").frame.midX
+            // Hold at the edge before releasing so the film separates drag from settling.
+            let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
+            let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.4))
+            left.press(forDuration: 0.02, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.5)
+            XCTAssertTrue(onScreen(any("look")))
+            XCTAssertEqual(any("chat").frame.midX, middle + 165, accuracy: 1)
+            right.press(forDuration: 0.02, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.5)
+            XCTAssertFalse(onScreen(any("look")))
+            XCTAssertEqual(any("chat").frame.midX, middle, accuracy: 1)
+        }
+        try film("files-width") {
+            try phase("files width")
+            any("filesButton").tap()
+            appears(any("fillFiles"), "first files opening")
+            let beside = any("files").frame
+            XCTAssertEqual(any("chat").frame.maxX, beside.minX, accuracy: 1)
+            any("fillFiles").tap()
+            XCTAssertEqual(any("files").frame.width, app.frame.width, accuracy: 1)
+            any("fillFiles").tap()
+            XCTAssertEqual(any("files").frame.width, beside.width, accuracy: 1)
+            if app.frame.width >= 1250 {
+                any("listButton").tap()
+                XCTAssertTrue(onScreen(any("look")))
+                any("fillFiles").tap()
+                XCTAssertEqual(any("files").frame.width, app.frame.width, accuracy: 1)
+                any("fillFiles").tap()
+                XCTAssertTrue(onScreen(any("look")), "the list was lost behind full-screen Files")
+                any("listButton").tap()
+            }
+            any("fillFiles").tap()
+            any("closeFiles").tap()
+            XCTAssertEqual(any("chat").frame.width, app.frame.width, accuracy: 1)
+        }
+        try film("long-scroll") {
+            try phase("long scroll")
+            let line = text("All 100 shelves are sorted")
+            let end = line.frame.maxY
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+                .press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            appears(any("latest"), "reading earlier messages")
+            let reading = line.frame.maxY
+            XCTAssertGreaterThan(reading, end)
+            any("listButton").tap()
+            any("listButton").tap()
+            XCTAssertTrue(onScreen(any("latest")), "opening the list lost the reading place")
+            XCTAssertEqual(line.frame.maxY, reading, accuracy: 1)
+            any("latest").tap()
+            XCTAssertEqual(line.frame.maxY, end, accuracy: 1)
+        }
+        try phase("end")
+    }
+
+    /// EXPERIMENT: does the files panel cost while it is hidden?
+    func testHidden() throws {
+        try longChat("hidden")
+        for (state, before) in [("fresh", []), ("files", ["use list"]), ("file", ["use plan"]), ("gone", ["away 1"]), ("back", ["there"]),
+                                ("overview", ["away 2", "visit"])] {
+            for step in before { try phase(step) }
+            Thread.sleep(forTimeInterval: 2)
+            try phase("film button \(state)")
+            try phase("finger \(state)")
+            for _ in 0..<3 {
+                slide(from: 0.3, to: 0.75)
+                slide(from: 0.7, to: 0.25)
+            }
+        }
+        try phase("end")
+        try shot("end")
+    }
+
+    /// Where the chat's end, the question and the box stand after the keyboard went; written down, not judged
+    func testKeyboard() throws {
+        try longChat("keyboard")
+        var lines: [String] = []
+        let look = { [self] (when: String) in
+            let keyboard = app.keyboards.firstMatch
+            lines.append("\(when)\tend \(text("All 100 shelves are sorted").frame.maxY)\tquestion \(any("question").frame.minY)\tbox \(any("message").frame.minY)\tkeyboard \(keyboard.exists ? "\(keyboard.frame)" : "none")")
+            try lines.joined(separator: "\n").appending("\n").write(to: folder.appending(path: "shots/keyboard.txt"), atomically: true, encoding: .utf8)
+        }
+        try look("start")
+        for part in ["before", "after"] {
+            if part == "after" { try phase("move flat", within: 120) }
+            for round in 1...4 {
+                any("message").tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                try look("\(part) \(round) up")
+                hideKeyboard()
+                Thread.sleep(forTimeInterval: 1.5)
+                try look("\(part) \(round) away 1.5 s")
+                Thread.sleep(forTimeInterval: 4.5)
+                try look("\(part) \(round) away 6 s")
+                try shot("\(part)-\(round)")
+            }
+        }
+        try phase("end")
+    }
+
     private func longChat(_ part: String) throws {
         app.launchEnvironment["TMLS_MEASURE"] = folder.path()
         try connect(part)
@@ -658,21 +762,31 @@ final class LookTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         try phase("move \(name)", within: 120)
         try phase("finger \(name)")
+        // On plain text: upright a block of code stands at the usual height, and scrolls itself
+        let height = name == "upright" ? 0.31 : 0.4
         for _ in 0..<3 {
-            slide(from: 0.3, to: 0.75)
-            slide(from: 0.7, to: 0.25)
+            slide(from: 0.3, to: 0.75, at: height)
+            slide(from: 0.7, to: 0.25, at: height)
         }
         for _ in 0..<3 {
-            slide(from: 0.8, to: 0.35)
-            slide(from: 0.3, to: 0.85)
+            slide(from: 0.8, to: 0.35, at: height)
+            XCTAssertTrue(onScreen(any("closeFiles")), "no files after the slide \(name)")
+            slide(from: 0.3, to: 0.85, at: height)
+            XCTAssertFalse(onScreen(any("closeFiles")), "files still open \(name)")
         }
+        XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
         try phase("keyboard \(name)")
         try shot("after-\(name)")
+        let reference = text("All 100 shelves are sorted")
+        XCTAssertTrue(reference.exists)
+        let endY = reference.frame.maxY
         for _ in 0..<2 {
             any("message").tap()
             Thread.sleep(forTimeInterval: 1.5)
             hideKeyboard()
             Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertEqual(reference.frame.maxY, endY, accuracy: 1, "chat moved after keyboard dismissal \(name)")
+            XCTAssertLessThanOrEqual(reference.frame.maxY, any("question").frame.minY, "chat behind question \(name)")
         }
         try phase("card \(name)")
         app.buttons["Approve"].tap()
@@ -820,6 +934,45 @@ final class LookTests: XCTestCase {
         app.typeText("d")
         XCTAssertEqual(run("echo done", "after-keys"), "done\n")
         XCTAssertEqual(read("keys"), "^[\t^[[A^[[B^[[D^[[Cx\n")
+
+        // Check the remote grid as well as the local frame, with the list out of the way.
+        if onScreen(any("look")) { any("listButton").tap() }
+        Thread.sleep(forTimeInterval: 1)
+        let full = run("stty size", "full-grid")
+        let fullWidth = any("terminal").frame.width
+        any("filesButton").tap()
+        appears(any("closeFiles"), "files beside the terminal")
+        Thread.sleep(forTimeInterval: 1)
+        let narrow = run("stty size", "narrow-grid")
+        XCTAssertLessThan(any("terminal").frame.width, fullWidth)
+        let fullColumns = Int(full.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? "")
+        let narrowColumns = Int(narrow.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? "")
+        XCTAssertLessThan(try XCTUnwrap(narrowColumns), try XCTUnwrap(fullColumns))
+        any("closeFiles").tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(run("stty size", "restored-grid"), full)
+        XCTAssertEqual(any("terminal").frame.width, fullWidth, accuracy: 1)
+
+        // How many new sizes a program on the host gets while the files come and go under a slow finger.
+        // Written down, not judged: each one makes it draw anew, also in another window on the same session.
+        try """
+        import signal, time
+        sizes = []
+        signal.signal(signal.SIGWINCH, lambda *a: sizes.append(time.time()))
+        end = time.time() + 45
+        while time.time() < end:
+            time.sleep(0.01)
+        print(len(sizes), *(round(b - a, 2) for a, b in zip(sizes, sizes[1:])))
+        """.write(to: folder.appending(path: "sizes.py"), atomically: true, encoding: .utf8)
+        app.typeText("python3 \(folder.path())/sizes.py > \(folder.path())/shots/terminal-sizes.txt\n")
+        Thread.sleep(forTimeInterval: 3)
+        let (left, right) = (app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.3)), app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3)))
+        right.press(forDuration: 0.02, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.2)
+        Thread.sleep(forTimeInterval: 2)
+        left.press(forDuration: 0.02, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.2)
+        for _ in 0..<600 where (read("shots/terminal-sizes.txt") ?? "").isEmpty { Thread.sleep(forTimeInterval: 0.1) }
+        if onScreen(any("closeFiles")) { any("closeFiles").tap() }
+        Thread.sleep(forTimeInterval: 1)
 
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 3)
