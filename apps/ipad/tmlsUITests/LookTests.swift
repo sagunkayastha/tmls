@@ -963,6 +963,11 @@ final class LookTests: XCTestCase {
     /// Links from outside: they open a chat, and only that
     func testLink() throws {
         try connect("link")
+        // Safari's own first start takes a busy Mac's whole time, and iPadOS ends apps that wait too long
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCUIDevice.shared.system.open(URL(string: "http://127.0.0.1:8099/links.html")!)
+        appears(safari.links["greeting"], "the page", within: 90)
+        app.activate()
         let notice = app.alerts["Session not opened"]
         let follow = { (link: String) in XCUIDevice.shared.system.open(URL(string: link)!) }
         let refused = { (link: String, why: String) in
@@ -1011,7 +1016,6 @@ final class LookTests: XCTestCase {
         XCTAssertNotEqual(any("message").value as? String, "yes")
 
         // From a page in Safari
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         follow("http://127.0.0.1:8099/links.html")
         appears(safari.links["greeting"], "the page", within: 60)
         safari.links["greeting"].tap()
