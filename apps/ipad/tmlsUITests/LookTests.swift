@@ -859,6 +859,24 @@ final class LookTests: XCTestCase {
         XCTAssertEqual(run("echo done", "after-keys"), "done\n")
         XCTAssertEqual(read("keys"), "^[\t^[[A^[[B^[[D^[[Cx\n")
 
+        // Check the remote grid as well as the local frame, with the list out of the way.
+        if onScreen(any("look")) { any("listButton").tap() }
+        Thread.sleep(forTimeInterval: 1)
+        let full = run("stty size", "full-grid")
+        let fullWidth = any("terminal").frame.width
+        any("filesButton").tap()
+        appears(any("closeFiles"), "files beside the terminal")
+        Thread.sleep(forTimeInterval: 1)
+        let narrow = run("stty size", "narrow-grid")
+        XCTAssertLessThan(any("terminal").frame.width, fullWidth)
+        let fullColumns = Int(full.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? "")
+        let narrowColumns = Int(narrow.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? "")
+        XCTAssertLessThan(try XCTUnwrap(narrowColumns), try XCTUnwrap(fullColumns))
+        any("closeFiles").tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(run("stty size", "restored-grid"), full)
+        XCTAssertEqual(any("terminal").frame.width, fullWidth, accuracy: 1)
+
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 3)
         XCTAssertNotEqual(run("stty size", "portrait"), landscape)

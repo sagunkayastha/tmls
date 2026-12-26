@@ -28,6 +28,7 @@ final class TerminalModel {
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var settling: Task<Void, Never>?
+    @ObservationIgnored private var pendingSize: (cols: Int, rows: Int)?
     @ObservationIgnored private var active = true
     @ObservationIgnored private var size: (cols: Int, rows: Int)?
 
@@ -55,17 +56,22 @@ final class TerminalModel {
         view.font = .monospacedSystemFont(ofSize: points, weight: .regular)
     }
 
-    /// The host hears of a new size when the view has stopped moving: tmux draws once, not for
-    /// every step of an animation. The first size starts the connection.
+    /// Send the first layout on the next main-actor turn. During a drag, send the latest
+    /// grid at most once every 66 ms, including the final one even if the finger stops.
     private func resized(cols: Int, rows: Int) {
         guard cols > 1, rows > 1 else { return }
-        settling?.cancel()
+        pendingSize = (cols, rows)
+        guard settling == nil else { return }
         settling = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, let self else { return }
-            let first = size == nil
-            size = (cols, rows)
-            if first { connect() } else { connection?.resize(cols: UInt32(cols), rows: UInt32(rows)) }
+            while !Task.isCancelled, let self, let next = self.pendingSize {
+                self.pendingSize = nil
+                if let size = self.size, size == next { break }
+                let first = self.size == nil
+                self.size = next
+                if first { self.connect() } else { self.connection?.resize(cols: UInt32(next.cols), rows: UInt32(next.rows)) }
+                try? await Task.sleep(for: .milliseconds(66))
+            }
+            self?.settling = nil
         }
     }
 
@@ -82,6 +88,7 @@ final class TerminalModel {
     func end() {
         retry?.cancel()
         settling?.cancel()
+        pendingSize = nil
         generation += 1
         connection?.close()
         connection = nil
