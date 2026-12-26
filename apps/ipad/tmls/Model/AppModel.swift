@@ -196,8 +196,9 @@ final class AppModel {
         case session(SessionID)
         /// Connected, and not in its list
         case notListed(HostModel)
-        /// Not known yet; the words are for when it stays so
-        case notYet(String)
+        /// Not known yet; the words are for when it stays so. A first connection can take a while,
+        /// one that has already failed gets less time.
+        case notYet(String, first: Bool)
         case unknown(String)
     }
 
@@ -212,10 +213,10 @@ final class AppModel {
         guard !named.isEmpty else {
             let words = "There is no computer “\(link.host)” in this app."
             // One that has not said its own name yet
-            return hosts.contains { $0.ownName == nil && !$0.isOff } ? .notYet(words) : .unknown(words)
+            return hosts.contains { $0.ownName == nil && !$0.isOff } ? .notYet(words, first: true) : .unknown(words)
         }
         if let away = named.first(where: { $0.state != .online }) {
-            return .notYet("\(away.shortName) is not connected, and “\(link.name)” is not among its last known sessions.")
+            return .notYet("\(away.shortName) is not connected, and “\(link.name)” is not among its last known sessions.", first: !away.isOff)
         }
         return .notListed(named[0])
     }

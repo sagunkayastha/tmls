@@ -244,7 +244,7 @@ final class WindowModel {
     func follow(_ link: SessionLink) async {
         let before = open
         let clock = ContinuousClock()
-        let end = clock.now + .seconds(15)
+        let start = clock.now
         var sure: ContinuousClock.Instant?
         while open == before {
             switch app.target(of: link) {
@@ -265,8 +265,8 @@ final class WindowModel {
                     host.refresh()
                     sure = clock.now + .seconds(3)
                 }
-            case let .notYet(words):
-                if clock.now > end { return giveUp(words) }
+            case let .notYet(words, first):
+                if clock.now > start + .seconds(first ? 60 : 15) { return giveUp(words) }
             }
             try? await Task.sleep(for: .milliseconds(200))
             // The link stays for the next try

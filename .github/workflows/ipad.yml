@@ -165,7 +165,7 @@ jobs:
           contains(github.event.head_commit.message, '[the times]') && '["Times", "List", "Film", "Places", "Smoke"]' ||
           contains(github.event.head_commit.message, '[the moves]') && '["Film", "Motion", "Upright", "Places", "Keyboard", "Smoke", "Terminal"]' ||
           contains(github.event.head_commit.message, '[only Motion]') && '["Film", "Motion", "Upright"]' ||
-          contains(github.event.head_commit.message, '[only Link]') && '["Link"]' ||
+          contains(github.event.head_commit.message, '[only Link]') && '["Link", "Away"]' ||
           contains(github.event.head_commit.message, '[only Start]') && '["Start"]' ||
           contains(github.event.head_commit.message, '[only Question]') && '["Question"]' ||
           contains(github.event.head_commit.message, '[short and Question, Start]') && '["Smoke", "Settings", "Question", "Start"]' ||

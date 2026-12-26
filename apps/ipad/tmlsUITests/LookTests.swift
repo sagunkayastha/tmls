@@ -929,6 +929,27 @@ final class LookTests: XCTestCase {
         try shot("while-working")
     }
 
+    /// Whether the app lives on behind Safari: as it was, after a new start, after a start by a link
+    func testAway() throws {
+        try connect("away")
+        var ended: [String] = []
+        for way in ["first", "new start", "start by link"] {
+            if way != "first" { app.terminate() }
+            if way == "new start" { app.launch() }
+            if way == "start by link" { XCUIDevice.shared.system.open(URL(string: "tmls://session/desk/api-refactor")!) }
+            if way == "start by link" { appears(app.navigationBars["api-refactor"], way, within: 90) } else { openSession("api-refactor") }
+            for time in 1...3 {
+                XCUIDevice.shared.system.open(URL(string: "http://127.0.0.1:8099/links.html")!)
+                for _ in 0..<25 where app.state != .notRunning { Thread.sleep(forTimeInterval: 1) }
+                print("AWAY \(way) \(time): state \(app.state.rawValue)")
+                if app.state == .notRunning { ended.append("\(way) \(time)") }
+                app.activate()
+                Thread.sleep(forTimeInterval: 3)
+            }
+        }
+        XCTAssertEqual(ended, [], "the app ended behind Safari")
+    }
+
     /// Links from outside: they open a chat, and only that
     func testLink() throws {
         try connect("link")

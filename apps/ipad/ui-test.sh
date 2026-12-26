@@ -110,7 +110,7 @@ claude laptop web-page menu
 [ "$part" != Times ] || claude desk garden times
 # More than fit on the screen
 [ "$part" != List ] || for s in orchard quarry tulips willow; do claude laptop $s idle; done
-if [ "$part" = Link ]; then
+if [ "$part" = Link ] || [ "$part" = Away ]; then
   mkdir -p "$d/page"
   echo '<!doctype html><meta name="viewport" content="width=device-width"><h1><a href="tmls://session/laptop/greeting">greeting</a></h1>' >"$d/page/links.html"
   python3 -m http.server 8099 --bind 127.0.0.1 --directory "$d/page" >"$d/page.log" 2>&1 &
@@ -219,6 +219,9 @@ wait $tests_run || failed=1
 grep -E "Running tests|Test Suite 'LookTests' started" "$d/test.log" || true
 [ -z "$video" ] || { kill -INT $video && wait $video; } || true
 echo "tests over after $SECONDS s"
+# Reports of the app only, which holds made-up data here
+sleep 5
+find "$HOME/Library/Logs/DiagnosticReports" -name 'tmls*.ips' -exec cp {} "$d/shots/" \; 2>/dev/null || true
 if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"
