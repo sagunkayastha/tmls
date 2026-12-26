@@ -223,7 +223,7 @@ if not os.path.exists(RECORD):
         said("Bed 3 is dry, the others are not.", over=False)
         used("Bash", {"command": "water --bed 3", "description": "Water bed 3"}, "40 litres")
         said("**Bed 3 has its water.** I look again in the evening.")
-        then = time.time() - 3 * 3600
+        then = time.time() - 900
         said("Bed 3 is still wet, so nothing to do.")
         said("Bed 1 is dry now. It gets 20 litres, and I write the amount into `garden.md`.")
         used("Bash", {"command": "water --bed 1", "description": "Water bed 1"}, "20 litres")

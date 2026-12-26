@@ -31,6 +31,16 @@ struct TouchWatch: UIGestureRecognizerRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+
+        /// Not on the tabs: they are there to change the rows, and are not drawn again under the finger
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var view = touch.view
+            while let one = view, !(one is UIScrollView) {
+                if one is UISegmentedControl { return false }
+                view = one.superview
+            }
+            return true
+        }
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }

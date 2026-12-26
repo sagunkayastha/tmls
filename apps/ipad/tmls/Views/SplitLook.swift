@@ -23,8 +23,17 @@ struct SessionList: View {
     private var words: String { search.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            // The rows end under the bar and do not run on behind it, so nothing shines through its glass
+            Color.clear.frame(height: 1)
+            list
+        }
+        .background { theme.page.colour.ignoresSafeArea() }
+    }
+
+    private var list: some View {
         let rows = held ?? current
-        List {
+        return List {
             // It scrolls away with the rows
             TabPicker()
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
@@ -88,13 +97,9 @@ struct SessionList: View {
                 .allowsHitTesting(false)
         } }
         // In all sessions, whatever the tab
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Session or computer")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Session or computer")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        // What stays at the top is the page itself: no row shows through it
-        .toolbarBackground(theme.page.colour, for: .navigationBar)
-        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
-        .scrollEdgeEffectHidden(true, for: .top)
         // Another tab is meant to change the rows, also under the finger that chose it
         .onChange(of: window.tab) {
             search = ""
@@ -103,6 +108,8 @@ struct SessionList: View {
         .onChange(of: search) { if held != nil { held = current } }
         .onChange(of: app.preferences.folded) { if held != nil { held = current } }
         .navigationTitle("Sessions")
+        // The same height at every place of the list
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
             ToolbarItem(placement: .topBarTrailing) {

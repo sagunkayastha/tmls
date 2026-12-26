@@ -873,7 +873,7 @@ final class LookTests: XCTestCase {
         try connect("list")
         openList()
         app.buttons["All"].firstMatch.tap()
-        appears(any("session harbour"), "all sessions")
+        appears(any("session orchard"), "all sessions")
         let scroll = { (from: Double, to: Double) in
             self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: from))
                 .press(forDuration: 0.02, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: to)))
@@ -887,6 +887,7 @@ final class LookTests: XCTestCase {
             scroll(0.8, 0.3)
             try shot("far-\(look)")
             XCTAssertFalse(onScreen(any("tabs")), "the tabs do not scroll away")
+            XCTAssertTrue(onScreen(app.searchFields.firstMatch), "the search went away too")
             for _ in 0..<3 { scroll(0.4, 0.9) }
             XCTAssertTrue(onScreen(any("tabs")), "the tabs do not come back")
         }
@@ -949,6 +950,8 @@ final class LookTests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             try shot("\(size == "large" ? look : "largest")-top")
             for _ in 0..<(size == "large" ? 3 : 6) { app.swipeUp(velocity: .fast) }
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertFalse(any("latest").exists, "Latest at the end, \(look), \(size)")
         }
         try appearance("size-large")
         // An answer that is being written: its first words stay where they are when its time comes

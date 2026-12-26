@@ -28,6 +28,8 @@ struct ChatPane: View {
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     /// A finger moves the chat, or it still runs from that
     @State private var moving = false
+    /// What the chat said last about its end, also while a finger moved it
+    @State private var endInSight = true
 
     @State private var settled = false
     @State private var today = Calendar.current.startOfDay(for: .now)
@@ -108,6 +110,7 @@ struct ChatPane: View {
         // Let the bottom anchor follow the keyboard. Its frame and safe-area inset can
         // finish separately. Only a change in the transcript or bar itself needs a request.
         .onScrollGeometryChange(for: Extent.self) { Extent($0) } action: { old, new in
+            if endInSight != new.endInSight { endInSight = new.endInSight }
             if old.height != new.height { followEnd() }
             if away, !moving, settled, new.endInSight { atEnd() }
         }
@@ -159,7 +162,8 @@ struct ChatPane: View {
             }
             guard new == .idle, moving else { return }
             moving = false
-            if Extent(context.geometry).endInSight {
+            // At rest the geometry can still be the one before the last step
+            if endInSight || Extent(context.geometry).endInSight {
                 atEnd()
             } else {
                 window.scrolledUp.insert(session.id)
