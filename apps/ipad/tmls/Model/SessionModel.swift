@@ -323,6 +323,8 @@ final class SessionModel: Identifiable {
             do {
                 try await link.send(name: row.name, pane: row.pane, text: text)
                 set(message, .sent)
+                // The next one does not need another list
+                sendQueued()
                 _ = await readChat()
             } catch ActError.Asks, ActError.NotConnected {
                 // Neither of them typed anything
@@ -358,7 +360,7 @@ final class SessionModel: Identifiable {
 
     private func fail(_ message: Outgoing.ID, _ why: String) { set(message, .failed(why)) }
 
-    /// One queued message for each list that shows Claude's box free
+    /// One queued message at a time: with each list, and after each one that went out
     private func sendQueued() {
         guard takesMessages, !outgoing.contains(where: { $0.state == .sending }),
               let next = outgoing.first(where: { $0.state == .queued }) else { return }
