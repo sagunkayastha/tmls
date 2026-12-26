@@ -22,8 +22,8 @@ for path in sys.argv[1:]:
         phase = [p for at, p in phases if at <= clock]
         if not phase or phase[-1].startswith("end"):
             continue
-        # The finger moves a panel before the app decides that it is open
-        first = clock - (900 if phase[-1].startswith(("finger", "iPad")) else 60)
+        # The open/close event is at release. Include the drag in recorded trials too.
+        first = clock - (900 if phase[-1].startswith(("finger", "film finger", "iPad")) else 60)
         at = [n for n, (t, _) in enumerate(frames) if first <= t <= clock + 700]
         work = [float(frames[n][1]) - float(frames[n - 1][1]) for n in at if n]
         gaps = sum(frames[n][0] - frames[n - 1][0] > usual * 1.5 for n in at if n)

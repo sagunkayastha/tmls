@@ -84,6 +84,9 @@ struct SidePanels<Content: View>: View {
     private var three: Bool { columns && size.width >= width(.list) + Self.leastChat + Self.leastFiles }
     private var columnOfFiles: CGFloat {
         let alone = min(620, size.width * 0.46)
+        // Keep the navigation path and loaded file, but don't lay out a hidden file
+        // at every intermediate width of a three-column sidebar drag.
+        guard window.showsFiles || moved?.panel == .files else { return alone }
         return three ? min(alone, size.width - shown(.list) - Self.leastChat) : alone
     }
 
