@@ -1,3 +1,4 @@
+import Combine
 import GameController
 import SwiftUI
 
@@ -417,6 +418,17 @@ private struct MessageBox: View {
                 .lineLimit(1...8)
                 .dynamicTypeSize(chatType)
                 .focused(focused)
+                // Hide Keyboard can collapse the keys to the input assistant without
+                // ending editing. Only finish a full-to-compact dismissal in this field.
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { note in
+                    guard focused.wrappedValue, let screen = note.object as? UIScreen,
+                          let before = note.userInfo?[UIResponder.keyboardFrameBeginUserInfoKey] as? CGRect,
+                          let after = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+                          screen.bounds.intersection(before).height > 100,
+                          after.width == before.width, after.maxY >= screen.bounds.maxY else { return }
+                    let remaining = screen.bounds.intersection(after).height
+                    if remaining > 0 && remaining <= 100 { focused.wrappedValue = false }
+                }
                 .padding(.vertical, 8)
                 .padding(.leading, 2)
                 // A keyboard's Return sends; with Shift, or on the screen's keyboard, it is a new line

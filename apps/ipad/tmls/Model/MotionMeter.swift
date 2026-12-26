@@ -42,6 +42,15 @@ import SwiftUI
         // As fast as the screen can
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidChangeFrameNotification,
+                                               object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let screen = note.object as? UIScreen,
+                      let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                let height = screen.bounds.intersection(end).height
+                self.lines.append(String(format: "event\t%.2f\tkeyboard frame %.0f", self.clock, Double(height)))
+            }
+        }
         for (name, word) in [(UIResponder.keyboardWillShowNotification, "shown"), (UIResponder.keyboardWillHideNotification, "hidden")] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.keyboard = word }
