@@ -23,32 +23,37 @@ struct SidePanels<Content: View>: View {
 
     var body: some View {
         let (list, files) = (shown(.list), shown(.files))
+        let fileWidth = width(.files)
+        // Full screen covers the chat, keeping its normal column ready underneath.
+        let filePart = files / max(1, fileWidth)
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The centre moves half as far as the edge, including while the finger is down.
             .padding(.leading, columns ? list : 0)
-            .padding(.trailing, columns && window.showsFiles ? columnOfFiles : 0)
+            .padding(.trailing, columns ? columnOfFiles * filePart : 0)
             .accessibilityHidden(columns ? window.showsFiles && window.filesFill : window.showsList || window.showsFiles)
-            .overlay { dim(columns ? 0 : files / width(.files)) { window.closeFiles() } }
-            .overlay(alignment: .trailing) {
-                if filesUsed {
-                    FilesPanel()
-                        .frame(width: width(.files))
-                        .modifier(PanelEdge(shadow: !columns))
-                        .offset(x: width(.files) + 40 - files * (width(.files) + 40) / width(.files))
-                        .accessibilityHidden(!window.showsFiles || (window.showsList && !columns))
-                        .accessibilityAction(.escape) { window.closeFiles() }
-                }
-            }
-            .overlay { dim(columns ? 0 : list / width(.list)) { window.showsList = false } }
+            .overlay { dim(columns ? 0 : list / max(1, width(.list))) { window.showsList = false } }
             .overlay(alignment: .leading) {
                 NavigationStack { SessionList() }
                     .frame(width: width(.list))
                     .modifier(PanelEdge(shadow: !columns))
-                    // Its shadow is out of sight as well
-                    .offset(x: list - width(.list) - (columns ? 0 : 40 * (1 - list / width(.list))))
-                    .accessibilityHidden(!window.showsList)
+                    .offset(x: -hidden(.list, shown: list))
+                    .accessibilityHidden(!window.showsList || window.filesFill)
                     .accessibilityAction(.escape) { window.showsList = false }
+            }
+            // Expand over both columns without disturbing their layout or reading place.
+            .overlay { dim(columns ? 0 : filePart) { window.closeFiles() } }
+            .overlay(alignment: .trailing) {
+                // A first button tap inserts the panel in the same animation as the inset.
+                if filesUsed || window.showsFiles {
+                    FilesPanel()
+                        .frame(width: fileWidth)
+                        .modifier(PanelEdge(shadow: !columns))
+                        .offset(x: hidden(.files, shown: files))
+                        .accessibilityHidden(!window.showsFiles || (window.showsList && !columns))
+                        .accessibilityAction(.escape) { window.closeFiles() }
+                        .transition(.move(edge: .trailing))
+                }
             }
             .transaction(value: [window.showsList, window.showsFiles, window.filesFill]) {
                 if calm { $0.animation = nil }
@@ -58,21 +63,16 @@ struct SidePanels<Content: View>: View {
                 Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }.ignoresSafeArea()
             }
             .gesture(SidePan(may: panel, moved: { moved = ($0, $1) }, ended: settle))
-            .onChange(of: columns, initial: true) { _, columns in
-                window.columns = columns
-                makeRoom(for: .files)
+            .onChange(of: columns, initial: true) { _, columns in window.columns = columns }
+            .onChange(of: three, initial: true) { _, fits in
+                window.fitsBoth = fits
+                if !fits && window.showsFiles { window.showsList = false }
             }
             .onChange(of: window.showsFiles) { _, shows in
-                if shows {
-                    filesUsed = true
-                    makeRoom(for: .files)
-                }
+                if shows { filesUsed = true }
             }
             .onChange(of: window.showsList) { _, shows in
-                if shows {
-                    if !columns { Keyboard.hide() }
-                    makeRoom(for: .list)
-                }
+                if shows && !columns { Keyboard.hide() }
             }
             .sensoryFeedback(.selection, trigger: window.showsList)
             .sensoryFeedback(.selection, trigger: window.showsFiles)
@@ -84,20 +84,20 @@ struct SidePanels<Content: View>: View {
     private var three: Bool { columns && size.width >= width(.list) + Self.leastChat + Self.leastFiles }
     private var columnOfFiles: CGFloat {
         let alone = min(620, size.width * 0.46)
-        return window.showsList && three ? min(alone, size.width - width(.list) - Self.leastChat) : alone
+        return three ? min(alone, size.width - shown(.list) - Self.leastChat) : alone
     }
 
-    /// The panel that was open before closes if the chat would get too narrow
-    private func makeRoom(for new: SidePanel) {
-        guard window.showsList, window.showsFiles, !three else { return }
-        withAnimation(.snappy(duration: 0.3)) { if new == .list { window.closeFiles() } else { window.showsList = false } }
+    /// Only overlays have a shadow to move off screen.
+    private func hidden(_ panel: SidePanel, shown: CGFloat) -> CGFloat {
+        let total = width(panel)
+        return total - shown + (columns ? 0 : 40 * (1 - shown / max(1, total)))
     }
 
     private func width(_ panel: SidePanel) -> CGFloat {
         switch panel {
         case .list: min(330, size.width * 0.86)
         case .files:
-            if window.filesFill { size.width - (columns && window.showsList ? width(.list) : 0) }
+            if window.filesFill { size.width }
             else { columns ? columnOfFiles : min(720, size.width * 0.9) }
         }
     }
@@ -117,7 +117,7 @@ struct SidePanels<Content: View>: View {
     /// What a slide that starts at `start` moves, if anything
     private func panel(toRight: Bool, start: CGPoint) -> SidePanel? {
         let inFiles = window.showsFiles && start.x > size.width - width(.files)
-        if window.showsList {
+        if window.showsList && !window.filesFill {
             if !toRight { return columns && inFiles ? nil : .list }
             // Beside the list the files can be open as well
             if !columns || !window.showsFiles || start.x < width(.list) { return nil }

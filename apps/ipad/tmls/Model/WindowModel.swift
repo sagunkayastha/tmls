@@ -49,11 +49,20 @@ final class WindowModel {
     }
     /// What the user chose over the list or the board, until the app ends
     var chosenTab: Tab?
-    /// The panels at the sides
-    var showsList = false
+    /// Swap in the opening transaction so the detail never gets two insets in a narrow window.
+    var showsList = false {
+        didSet {
+            if showsList && showsFiles {
+                if fitsBoth { filesFill = false } else { closeFiles() }
+            }
+        }
+    }
     /// The panels stand beside the chat, not over it
     @ObservationIgnored var columns = false
-    var showsFiles = false
+    @ObservationIgnored var fitsBoth = false
+    var showsFiles = false {
+        didSet { if showsFiles && !fitsBoth && showsList { showsList = false } }
+    }
     var filesFill = false
     /// What is open in the files panel, on top of its list
     var stops: [FileStop] = []

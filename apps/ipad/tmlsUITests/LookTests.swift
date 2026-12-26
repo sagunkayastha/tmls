@@ -657,6 +657,29 @@ final class LookTests: XCTestCase {
         openSession("library")
         if onScreen(any("look")) { any("listButton").tap() }
         Thread.sleep(forTimeInterval: 2)
+        try film("files-width") {
+            try phase("files width")
+            any("filesButton").tap()
+            appears(any("fillFiles"), "first files opening")
+            let beside = any("files").frame
+            XCTAssertEqual(any("chat").frame.maxX, beside.minX, accuracy: 1)
+            any("fillFiles").tap()
+            XCTAssertEqual(any("files").frame.width, app.frame.width, accuracy: 1)
+            any("fillFiles").tap()
+            XCTAssertEqual(any("files").frame.width, beside.width, accuracy: 1)
+            if app.frame.width >= 1250 {
+                any("listButton").tap()
+                XCTAssertTrue(onScreen(any("look")))
+                any("fillFiles").tap()
+                XCTAssertEqual(any("files").frame.width, app.frame.width, accuracy: 1)
+                any("fillFiles").tap()
+                XCTAssertTrue(onScreen(any("look")), "the list was lost behind full-screen Files")
+                any("listButton").tap()
+            }
+            any("fillFiles").tap()
+            any("closeFiles").tap()
+            XCTAssertEqual(any("chat").frame.width, app.frame.width, accuracy: 1)
+        }
         for (way, name) in [(UIDeviceOrientation.landscapeLeft, "flat"), (.portrait, "upright")] {
             XCUIDevice.shared.orientation = way
             Thread.sleep(forTimeInterval: 3)
@@ -668,7 +691,9 @@ final class LookTests: XCTestCase {
             }
             for _ in 0..<3 {
                 slide(from: 0.8, to: 0.35)
+                XCTAssertTrue(onScreen(any("closeFiles")), "no files after the slide \(name)")
                 slide(from: 0.3, to: 0.85)
+                XCTAssertFalse(onScreen(any("closeFiles")), "files still open \(name)")
             }
             XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
             try shot("after-\(name)")

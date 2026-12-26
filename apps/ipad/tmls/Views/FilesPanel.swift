@@ -39,7 +39,7 @@ private struct PanelBar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if let share { ShareLink(item: share) { BarLabel("Share", "square.and.arrow.up") }.tint(Color.primary).accessibilityIdentifier("shareFile") }
-            Button { withAnimation(.snappy(duration: 0.3)) { window.filesFill.toggle() } } label: {
+            Button { withAnimation(.smooth(duration: 0.3)) { window.filesFill.toggle() } } label: {
                 BarLabel(window.filesFill ? "Beside the chat" : "Full screen",
                          window.filesFill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
             }
