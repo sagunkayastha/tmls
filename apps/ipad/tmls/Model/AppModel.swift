@@ -192,6 +192,34 @@ final class AppModel {
         return found.first { $0.id.host == host } ?? found.first
     }
 
+    enum LinkTarget {
+        case session(SessionID)
+        /// Connected, and not in its list
+        case notListed(HostModel)
+        /// Not known yet; the words are for when it stays so
+        case notYet(String)
+        case unknown(String)
+    }
+
+    /// The session a link means. Its computer goes by the name the user gave it, else by its own.
+    func target(of link: SessionLink) -> LinkTarget {
+        let same = { (name: String) in name.compare(link.host, options: .caseInsensitive) == .orderedSame }
+        var named = hosts.filter { same($0.address.name) }
+        if named.isEmpty { named = hosts.filter { $0.ownName.map(same) ?? false } }
+        let found = named.flatMap(\.sessions).filter { $0.row.name == link.name }
+        if let only = found.first, found.count == 1 { return .session(only.id) }
+        if found.count > 1 { return .unknown("More than one computer is called “\(link.host)”.") }
+        guard !named.isEmpty else {
+            let words = "There is no computer “\(link.host)” in this app."
+            // One that has not said its own name yet
+            return hosts.contains { $0.ownName == nil && !$0.isOff } ? .notYet(words) : .unknown(words)
+        }
+        if let away = named.first(where: { $0.state != .online }) {
+            return .notYet("\(away.shortName) is not connected, and “\(link.name)” is not among its last known sessions.")
+        }
+        return .notListed(named[0])
+    }
+
     /// The sessions that wait for the user, in the order of the list
     var waiting: [SessionModel] { sessions.filter(\.waits) }
 

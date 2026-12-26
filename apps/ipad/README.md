@@ -35,3 +35,10 @@ app depends on the tool. Sign it with the same account and bundle ID each time t
 ## Test list for a real iPad
 
 [TEST.md](TEST.md)
+
+## Links to a session
+
+`tmls://session/COMPUTER/SESSION` opens the chat of that session, from Safari or another app.
+COMPUTER is the name given to it in the app, or else the one it gives itself (its host name), in
+any case; SESSION is the exact name in the list. Write other letters percent-encoded. A link only
+opens: it sends, types and answers nothing. What the app does not know gets a short notice.

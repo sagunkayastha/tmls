@@ -75,6 +75,10 @@ final class WindowModel {
         didSet { if let ending { endTarget = app.session(ending) } }
     }
     @ObservationIgnored private(set) weak var endTarget: SessionModel?
+    /// A link from outside that is not followed yet
+    var link: SessionLink?
+    /// Why a link led nowhere
+    var linkNotice: String?
     var settingsPage = SettingsView.Page.look
     private(set) var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .split
     /// The card in front in the look with one question at a time
@@ -234,6 +238,44 @@ final class WindowModel {
         }
         open = id
     }
+
+    /// Opens the chat a link names, and does nothing else there. After a start the lists take a
+    /// moment; if the user goes elsewhere meanwhile, that counts.
+    func follow(_ link: SessionLink) async {
+        let before = open
+        let clock = ContinuousClock()
+        let end = clock.now + .seconds(15)
+        var sure: ContinuousClock.Instant?
+        while open == before {
+            switch app.target(of: link) {
+            case let .session(id):
+                self.link = nil
+                panes[id] = nil
+                if filesFill { closeFiles() }
+                open = id
+                leaveList()
+                return
+            case let .unknown(words):
+                return giveUp(words)
+            case let .notListed(host):
+                // Perhaps it was started a moment ago
+                if let sure {
+                    if clock.now > sure { return giveUp("There is no session “\(link.name)” on \(host.shortName).") }
+                } else {
+                    host.refresh()
+                    sure = clock.now + .seconds(3)
+                }
+            case let .notYet(words):
+                if clock.now > end { return giveUp(words) }
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+            // The link stays for the next try
+            if Task.isCancelled { return }
+        }
+        self.link = nil
+    }
+
+    private func giveUp(_ words: String) { (link, linkNotice) = (nil, words) }
 
     var overviewIsOpen: Bool { open == nil && (look == .split || overviewOnTop) }
 

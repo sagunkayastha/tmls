@@ -173,6 +173,17 @@ struct RootView: View {
             } message: { request in
                 Text("The key of \(request.address.label) was never seen on this iPad. Compare the fingerprint with the one on the host:\n\n\(request.fingerprint)")
             }
+            .onOpenURL { url in
+                window.link = SessionLink(url)
+                if window.link == nil { window.linkNotice = "The link does not name a session." }
+            }
+            .task(id: nextLink) {
+                if let link = nextLink { await window.follow(link) }
+            }
+            .alert(Text("Session not opened"), isPresented: Binding { window.linkNotice != nil } set: { if !$0 { window.linkNotice = nil } },
+                   presenting: window.linkNotice) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { Text(verbatim: $0) }
             .task(id: nextToTrust) {
                 guard nextToTrust != nil else { return }
                 try? await Task.sleep(for: .milliseconds(400))
@@ -198,6 +209,12 @@ struct RootView: View {
     /// The host to ask about now. None while the settings or the question before is up: an
     /// alert that comes at the same moment is lost.
     private var nextToTrust: HostModel.ID? {
-        asksTrust || window.showsSettings || window.showsNew ? nil : app.hostToTrust?.id
+        isAsking ? nil : app.hostToTrust?.id
     }
+
+    /// The link to follow now. It waits behind a sheet or a question, which would hide the chat
+    /// or lose what was typed.
+    private var nextLink: SessionLink? { isAsking || window.ending != nil || app.hostToTrust != nil ? nil : window.link }
+
+    private var isAsking: Bool { asksTrust || window.showsSettings || window.showsNew || window.linkNotice != nil }
 }

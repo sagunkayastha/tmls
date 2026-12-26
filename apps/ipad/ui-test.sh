@@ -110,6 +110,12 @@ claude laptop web-page menu
 [ "$part" != Times ] || claude desk garden times
 # More than fit on the screen
 [ "$part" != List ] || for s in orchard quarry tulips willow; do claude laptop $s idle; done
+if [ "$part" = Link ]; then
+  mkdir -p "$d/page"
+  echo '<!doctype html><meta name="viewport" content="width=device-width"><h1><a href="tmls://session/laptop/greeting">greeting</a></h1>' >"$d/page/links.html"
+  python3 -m http.server 8099 --bind 127.0.0.1 --directory "$d/page" >"$d/page.log" 2>&1 &
+  pids="$pids $!"
+fi
 case $part in Film|Motion|Upright|Places|Keyboard) claude desk library long ;; esac
 # A connection is a monitor process and its child: only killing both drops it
 below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }

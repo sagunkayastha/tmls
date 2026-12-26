@@ -929,6 +929,70 @@ final class LookTests: XCTestCase {
         try shot("while-working")
     }
 
+    /// Links from outside: they open a chat, and only that
+    func testLink() throws {
+        try connect("link")
+        let notice = app.alerts["Session not opened"]
+        let follow = { (link: String) in XCUIDevice.shared.system.open(URL(string: link)!) }
+        let refused = { (link: String, why: String) in
+            follow(link)
+            self.appears(notice, why)
+            XCTAssertTrue(notice.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", why)).firstMatch.exists, why)
+            try self.shot("no-\(why.filter(\.isLetter))")
+            notice.buttons["OK"].tap()
+            XCTAssertTrue(notice.waitForNonExistence(timeout: 5), "the notice stays")
+        }
+
+        follow("tmls://session/desk/api-refactor")
+        appears(app.navigationBars["api-refactor"], "the session of the link")
+        appears(any("dialogText"), "its question")
+        try shot("open")
+        // The computer's name in any case; a second link while a chat is open
+        follow("tmls://session/LAPTOP/notes-cli")
+        appears(app.navigationBars["notes-cli"], "the next session")
+
+        try refused("tmls://session/desk/nothing-here", "no session")
+        // It runs, but on the other computer
+        try refused("tmls://session/desk/greeting", "no session")
+        try refused("tmls://session/shed/greeting", "no computer")
+        for bad in ["tmls://session/desk", "tmls://session/desk/a/b", "tmls://send/desk/api-refactor", "tmls://session/desk/api-refactor?text=yes"] {
+            try refused(bad, "does not name")
+        }
+        XCTAssertTrue(app.navigationBars["notes-cli"].exists, "a refused link changed the session")
+
+        // What is typed into a sheet is not lost: the link waits for its end
+        openList()
+        any("newSession").tap()
+        appears(app.buttons["Cancel"], "the sheet")
+        follow("tmls://session/laptop/greeting")
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(app.buttons["Cancel"].exists, "the link closed the sheet")
+        app.buttons["Cancel"].firstMatch.tap()
+        appears(app.navigationBars["greeting"], "the session after the sheet")
+
+        // The app is not running
+        app.terminate()
+        follow("tmls://session/desk/api-refactor")
+        appears(app.navigationBars["api-refactor"], "the session after a start by a link", within: 60)
+        // Nothing was answered or typed by all this
+        appears(any("dialogText"), "the question, still open")
+        XCTAssertTrue(app.buttons["Approve"].exists, "it was answered")
+        XCTAssertNotEqual(any("message").value as? String, "yes")
+
+        // From a page in Safari
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        follow("http://127.0.0.1:8099/links.html")
+        appears(safari.links["greeting"], "the page", within: 60)
+        safari.links["greeting"].tap()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<20 where !app.navigationBars["greeting"].exists {
+            for button in [safari.buttons["Open"].firstMatch, board.buttons["Open"].firstMatch] where button.exists { button.tap() }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        appears(app.navigationBars["greeting"], "the session of the link in Safari")
+        try shot("from-safari")
+    }
+
     /// When each message was written, and where one ends and the next begins
     func testTimes() throws {
         try connect("times")
