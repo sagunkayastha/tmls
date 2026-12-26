@@ -9,7 +9,7 @@
 name: ipad
 on:
   push:
-    branches: [ipad, ipad-smooth]
+    branches: [ipad, ipad-smooth, ipad-try-files, ipad-try-box]
 permissions:
   contents: read
 concurrency:
@@ -161,6 +161,8 @@ jobs:
       matrix:
         part: ${{ fromJSON(
           contains(github.event.head_commit.message, '[only Tables]') && '["Tables", "Start"]' ||
+          contains(github.event.head_commit.message, '[try files]') && '["Hidden", "Keyboard"]' ||
+          contains(github.event.head_commit.message, '[try box]') && '["Keyboard", "Motion"]' ||
           contains(github.event.head_commit.message, '[the moves]') && '["Film", "Motion", "Upright", "Places", "Smoke", "Terminal"]' ||
           contains(github.event.head_commit.message, '[only Motion]') && '["Film", "Motion", "Upright"]' ||
           contains(github.event.head_commit.message, '[only Start]') && '["Start"]' ||

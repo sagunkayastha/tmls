@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// EXPERIMENT, only on a branch that is thrown away: takes the hidden files panel out of the window
+@MainActor @Observable final class FilesAway {
+    static let shared = FilesAway()
+    var away = false
+}
+
 /// When each frame came and how long the main thread worked for it. Asleep unless the app was
 /// started with TMLS_MEASURE, which only a computer with developer rights on the iPad can do: a
 /// folder in the simulator, anything on an iPad, which writes `tmp/motion.tsv` every few seconds.
@@ -85,6 +91,22 @@ import SwiftUI
             phase = now
             lines.append(String(format: "phase\t%.2f\t", clock) + phase)
             if phase.hasPrefix("move") { await moves() }
+            if phase.hasPrefix("away") { FilesAway.shared.away = true }
+            if phase.hasPrefix("there") { FilesAway.shared.away = false }
+            if phase.hasPrefix("use") {
+                withAnimation(.snappy(duration: 0.3)) { if phase.hasSuffix("plan") { window.openFile("plan.md") } else { window.showsFiles = true } }
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation(.snappy(duration: 0.3)) { window.closeFiles() }
+                try? await Task.sleep(for: .seconds(2))
+                window.stops = []
+            }
+            if phase.hasPrefix("visit") {
+                let chat = window.open
+                withAnimation(.smooth) { window.showOverview() }
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation(.smooth) { window.open = chat }
+                try? await Task.sleep(for: .seconds(3))
+            }
             if phase.hasPrefix("film button") { await list(3, rest: 700) }
             if phase.hasPrefix("film box") { await box() }
             write()

@@ -45,7 +45,7 @@ struct SidePanels<Content: View>: View {
             .overlay { dim(columns ? 0 : filePart) { window.closeFiles() } }
             .overlay(alignment: .trailing) {
                 // A first button tap inserts the panel in the same animation as the inset.
-                if filesUsed || window.showsFiles {
+                if (filesUsed && !FilesAway.shared.away) || window.showsFiles {
                     FilesPanel()
                         .frame(width: fileWidth)
                         .modifier(PanelEdge(shadow: !columns))

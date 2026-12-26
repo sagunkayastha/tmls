@@ -699,6 +699,51 @@ final class LookTests: XCTestCase {
         try phase("end")
     }
 
+    /// EXPERIMENT: does the files panel cost while it is hidden?
+    func testHidden() throws {
+        try longChat("hidden")
+        for (state, before) in [("fresh", []), ("files", ["use list"]), ("file", ["use plan"]), ("gone", ["away 1"]), ("back", ["there"]),
+                                ("overview", ["away 2", "visit"])] {
+            for step in before { try phase(step) }
+            Thread.sleep(forTimeInterval: 2)
+            try phase("film button \(state)")
+            try phase("finger \(state)")
+            for _ in 0..<3 {
+                slide(from: 0.3, to: 0.75)
+                slide(from: 0.7, to: 0.25)
+            }
+        }
+        try phase("end")
+        try shot("end")
+    }
+
+    /// Where the chat's end, the question and the box stand after the keyboard went; written down, not judged
+    func testKeyboard() throws {
+        try longChat("keyboard")
+        var lines: [String] = []
+        let look = { [self] (when: String) in
+            let keyboard = app.keyboards.firstMatch
+            lines.append("\(when)\tend \(text("All 100 shelves are sorted").frame.maxY)\tquestion \(any("question").frame.minY)\tbox \(any("message").frame.minY)\tkeyboard \(keyboard.exists ? "\(keyboard.frame)" : "none")")
+            try lines.joined(separator: "\n").appending("\n").write(to: folder.appending(path: "shots/keyboard.txt"), atomically: true, encoding: .utf8)
+        }
+        try look("start")
+        for part in ["before", "after"] {
+            if part == "after" { try phase("move flat", within: 120) }
+            for round in 1...4 {
+                any("message").tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                try look("\(part) \(round) up")
+                hideKeyboard()
+                Thread.sleep(forTimeInterval: 1.5)
+                try look("\(part) \(round) away 1.5 s")
+                Thread.sleep(forTimeInterval: 4.5)
+                try look("\(part) \(round) away 6 s")
+                try shot("\(part)-\(round)")
+            }
+        }
+        try phase("end")
+    }
+
     private func longChat(_ part: String) throws {
         app.launchEnvironment["TMLS_MEASURE"] = folder.path()
         try connect(part)
