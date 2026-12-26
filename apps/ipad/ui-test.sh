@@ -107,7 +107,7 @@ claude laptop notes-cli idle
 claude laptop web-page menu
 # Its chat is only for this part
 [ "$part" != Tables ] || claude desk garden tables
-case $part in Film|Motion|Upright|Places) claude desk library long ;; esac
+case $part in Film|Motion|Upright|Places|Keyboard) claude desk library long ;; esac
 # A connection is a monitor process and its child: only killing both drops it
 below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }
 ( while [ ! -e "$d/drop" ]; do sleep 0.2; done
@@ -130,7 +130,7 @@ export TEST_RUNNER_TMLS_DESK=$(ssh-keygen -lf "$d/desk/hostkey.pub" | cut -d' ' 
 export TEST_RUNNER_TMLS_LAPTOP=$(ssh-keygen -lf "$d/laptop/hostkey.pub" | cut -d' ' -f2)
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
-if [ "$part" = Film ] || [ "$part" = Places ] || [ "$part" = Motion ] || [ "$part" = Upright ]; then
+if [ "$part" = Film ] || [ "$part" = Places ] || [ "$part" = Keyboard ] || [ "$part" = Motion ] || [ "$part" = Upright ]; then
   # No recording of it all: it would cost the short ones their frames
   video=
   ( films=0
