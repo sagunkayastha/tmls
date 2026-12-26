@@ -2,6 +2,24 @@ import SwiftUI
 
 enum SidePanel { case list, files }
 
+extension EnvironmentValues {
+    /// The transcript and terminal grid need only the width at rest.
+    @Entry var sessionColumnWidth: CGFloat? = nil
+}
+
+struct ChatColumn: ViewModifier {
+    @Environment(\.sessionColumnWidth) private var width
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: width)
+            .transaction(value: width) { $0.animation = nil }
+            // Accept even a narrower proposal. Centre the fixed transcript in the live column.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .geometryGroup()
+    }
+}
+
 /// The session list on the left and the files on the right of whatever is open: columns of their own
 /// where there is room, else over it. Both follow the finger from anywhere: Apple's own sidebar and
 /// inspector only open at the end of a gesture.
@@ -29,19 +47,12 @@ struct SidePanels<Content: View>: View {
         let filePart = files / max(1, fileWidth)
         let leading = columns ? list : 0
         let trailing = columns ? columnOfFiles * filePart : 0
-        let chat = columns && app.session(window.open).map { window.pane(of: $0) == .chat } == true
-        let inset = chat ? settledInset : 0
         content
-            .environment(\.terminalColumnWidth, columns ? max(1, size.width - 2 * settledInset) : nil)
+            .environment(\.sessionColumnWidth, columns ? settledWidth : nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Lay out the chat at its settled width once. The outer translation owns
-            // *all* horizontal motion, even when a button changes the width and centre together.
-            .padding(.horizontal, inset)
-            .transaction(value: inset) { $0.animation = nil }
-            .geometryGroup()
-            .offset(x: chat ? (leading - trailing) / 2 : 0)
-            .padding(.leading, chat ? 0 : leading)
-            .padding(.trailing, chat ? 0 : trailing)
+            // Every page and its navigation bar share the same two moving edges.
+            .padding(.leading, leading)
+            .padding(.trailing, trailing)
             .background { theme.page.colour.ignoresSafeArea() }
             .accessibilityHidden(columns ? window.showsFiles && window.filesFill : window.showsList || window.showsFiles)
             .overlay { dim(columns ? 0 : list / max(1, width(.list))) { window.showsList = false } }
@@ -96,10 +107,10 @@ struct SidePanels<Content: View>: View {
     private var columns: Bool { size.width > size.height && size.width >= 900 }
     /// Room for the chat between both
     private var three: Bool { columns && size.width >= width(.list) + Self.leastChat + Self.leastFiles }
-    private var settledInset: CGFloat {
+    private var settledWidth: CGFloat {
         let left = window.showsList ? width(.list) : 0
         let right = window.showsFiles ? filesBeside(left) : 0
-        return (left + right) / 2
+        return max(1, size.width - left - right)
     }
 
     private func filesBeside(_ left: CGFloat) -> CGFloat {

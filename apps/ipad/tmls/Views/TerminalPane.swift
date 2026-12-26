@@ -1,17 +1,12 @@
 import SwiftTerm
 import SwiftUI
 
-extension EnvironmentValues {
-    /// The grid follows the chosen columns, while the holder follows the moving edge.
-    @Entry var terminalColumnWidth: CGFloat? = nil
-}
-
 /// The session's terminal. It stays attached while the window shows its chat or another session.
 struct TerminalPane: View {
     let session: SessionModel
     @Environment(WindowModel.self) private var window
     @Environment(\.codeType) private var codeType
-    @Environment(\.terminalColumnWidth) private var columnWidth
+    @Environment(\.sessionColumnWidth) private var columnWidth
     /// Files on their way to the host
     @State private var uploading = 0
     @State private var problem: String?

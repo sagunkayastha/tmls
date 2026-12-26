@@ -646,29 +646,54 @@ final class LookTests: XCTestCase {
         try film("long-hold") {
             try phase("finger hold")
             let middle = any("chat").frame.midX
+            // Native button margins vary with column width. Measure both edges of the bar.
+            let bar = app.navigationBars["library"].frame
             // Hold at the edge before releasing so the film separates drag from settling.
             let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
             let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.4))
             left.press(forDuration: 0.02, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.5)
             XCTAssertTrue(onScreen(any("look")))
             XCTAssertEqual(any("chat").frame.midX, middle + 165, accuracy: 1)
+            XCTAssertEqual(app.navigationBars["library"].frame.minX, bar.minX + 330, accuracy: 1)
+            XCTAssertEqual(app.navigationBars["library"].frame.maxX, bar.maxX, accuracy: 1)
+            for id in ["listButton", "overviewButton", "filesButton"] {
+                XCTAssertTrue(any(id).isHittable, "\(id) beside the list")
+                XCTAssertGreaterThanOrEqual(any(id).frame.minX, bar.minX + 330, "\(id) under the list")
+                inSight(any(id), id)
+            }
             right.press(forDuration: 0.02, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.5)
             XCTAssertFalse(onScreen(any("look")))
             XCTAssertEqual(any("chat").frame.midX, middle, accuracy: 1)
+            XCTAssertEqual(app.navigationBars["library"].frame.minX, bar.minX, accuracy: 1)
+            XCTAssertEqual(app.navigationBars["library"].frame.maxX, bar.maxX, accuracy: 1)
+            try phase("finger partial")
+            let part = left.withOffset(CGVector(dx: 120, dy: 0))
+            left.press(forDuration: 0.02, thenDragTo: part, withVelocity: .slow, thenHoldForDuration: 0.5)
+            XCTAssertFalse(onScreen(any("look")))
+            XCTAssertEqual(any("chat").frame.midX, middle, accuracy: 1)
+            XCTAssertEqual(app.navigationBars["library"].frame.minX, bar.minX, accuracy: 1)
+            XCTAssertEqual(app.navigationBars["library"].frame.maxX, bar.maxX, accuracy: 1)
         }
-        // The page beside an open list changes: nothing may go sideways
-        any("listButton").tap()
-        Thread.sleep(forTimeInterval: 2)
+        // The film also covers the intermediate frames, before XCTest waits for idle.
+        try phase("open list for overview")
+        openList()
         try film("overview-list") {
             try phase("overview list")
+            let left = any("listButton").frame.midX
+            let middle = any("chat").frame.midX
             for _ in 0..<2 {
                 any("overviewButton").tap()
-                Thread.sleep(forTimeInterval: 1.5)
-                openSession("library")
-                Thread.sleep(forTimeInterval: 1.5)
+                appears(app.navigationBars["Overview"], "overview beside the list")
+                XCTAssertEqual(any("listButton").frame.midX, left, accuracy: 1)
+                XCTAssertTrue(onScreen(any("look")))
+                any("session library").tap()
+                appears(app.navigationBars["library"], "chat beside the list")
+                XCTAssertEqual(any("listButton").frame.midX, left, accuracy: 1)
+                XCTAssertEqual(any("chat").frame.midX, middle, accuracy: 1)
             }
         }
-        if onScreen(any("look")) { any("listButton").tap() }
+        try phase("after overview list")
+        any("listButton").tap()
         Thread.sleep(forTimeInterval: 2)
         try film("files-width") {
             try phase("files width")
@@ -676,6 +701,7 @@ final class LookTests: XCTestCase {
             appears(any("fillFiles"), "first files opening")
             let beside = any("files").frame
             XCTAssertEqual(any("chat").frame.maxX, beside.minX, accuracy: 1)
+            XCTAssertEqual(app.navigationBars["library"].frame.maxX, beside.minX, accuracy: 1)
             any("fillFiles").tap()
             XCTAssertEqual(any("files").frame.width, app.frame.width, accuracy: 1)
             any("fillFiles").tap()

@@ -188,6 +188,7 @@ struct ChatPane: View {
             .animation(.smooth, value: session.attachments.map(\.id))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in followEnd() }
         }
+        .modifier(ChatColumn())
         // Only with a real keyboard: the screen's own would cover half of the chat
         .task {
             // It is found a moment after the app has started
