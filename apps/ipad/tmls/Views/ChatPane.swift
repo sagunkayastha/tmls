@@ -465,9 +465,9 @@ private struct OutgoingList: View {
     private func status(of state: Outgoing.State) -> Text {
         switch state {
         case .queued where session.hostState != .online: Text("Goes out when the host is connected again")
-        case .queued: Text(session.asking == .nothing ? "Goes out when Claude is done" : "Goes out after the answer")
+        case .queued: Text(session.asking == .nothing ? "Goes out when Claude's message box is free" : "Goes out after the answer")
         case .sending: Text("Sending…")
-        case .sent: Text("Sent, not read yet")
+        case .sent: Text(session.row.state == .running ? "Sent, Claude reads it after this step" : "Sent, not read yet")
         case let .failed(why): Text(why)
         }
     }
@@ -534,7 +534,7 @@ private struct MessageBox: View {
 
     private var hint: String {
         if session.asking != .nothing { "Answer above, or write what comes next" }
-        else if session.row.state == .running { "Queue for after this turn" }
+        else if session.row.state == .running { "Message to Claude while it works" }
         else { "Message to Claude" }
     }
 }

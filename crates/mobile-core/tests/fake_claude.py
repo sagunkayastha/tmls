@@ -144,7 +144,8 @@ def ask(kind):
     status("waiting", "permission prompt")
     while True:
         pressed = key()
-        if pressed in ("1", "2"):
+        # Enter takes the choice that is marked: the first
+        if pressed in ("1", "2", "\r"):
             if kind == "ask":
                 used("Bash", {"command": COMMAND, "description": "Migrate staging"}, "2 tables changed\nchecks passed")
             else:
@@ -167,12 +168,25 @@ def menu():
 
 def work():
     n = 62
+    text = ""
     while True:
         draw(f"● The index is at {n}%.", "", f"✻ Indexing… ({n}s · esc to interrupt)", "", "RULE", "❯ ", "RULE",
              "  ⏵⏵ esc to interrupt")
         if n == 62:
             status("busy")
-        if key(2) == "\033":
+        text += key(2)
+        if "\033[200~Ask me" in text:
+            # The question comes up before the Enter does
+            time.sleep(0.05)
+            return ask("ask")
+        done = re.fullmatch(r"\033\[200~(.*)\033\[201~[\r\n]", text, re.S)
+        if done:
+            # Read between two steps, as Claude Code writes it down
+            write({"type": "attachment", "attachment": {"type": "queued_command", "prompt": done.group(1).replace("\r", "\n"),
+                   "commandMode": "prompt", "origin": {"kind": "human"}}})
+            said("I read that while I work.", over=False)
+            text = ""
+        if text == "\033":
             write({"type": "user", "message": {"content": "[Request interrupted by user]"}})
             return box("Stopped.")
         n = min(n + 1, 99)

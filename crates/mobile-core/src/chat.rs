@@ -192,6 +192,13 @@ impl Conversation {
                 self.add(id.into(), ChatKind::Note, "The conversation up to here was summarised".into())
             }
             "user" => self.add_user(id, content),
+            // Written while Claude worked: it has read it between two steps
+            "attachment" => {
+                let queued = &entry["attachment"];
+                let from = queued["origin"]["kind"].as_str().unwrap_or("human");
+                let typed = queued["type"] == "queued_command" && queued["commandMode"] == "prompt" && from == "human";
+                if typed && queued["isMeta"] != true { self.add_user(id, &queued["prompt"]) } else { None }
+            }
             "assistant" => {
                 let kind = if is("isApiErrorMessage") { ChatKind::Note } else { ChatKind::Reply };
                 let message = entry["message"]["id"].as_str().map(str::to_string);
@@ -439,6 +446,24 @@ mod tests {
         assert_eq!(of(|i| i.begins), "uafgvi");
         assert_eq!(of(|i| i.ends), "defhi");
         assert_eq!((items[0].at, items[1].at), (Some(1_772_323_201_500), Some(1_772_357_400_000)));
+    }
+
+    #[test]
+    fn shows_what_the_user_wrote_while_claude_worked() {
+        let queued = |id: &str, fields: &str| format!(r#"{{"type":"attachment","uuid":"{id}","timestamp":"2026-03-01T00:00:02Z","attachment":{{"type":"queued_command","prompt":"Also the pots","commandMode":{fields}}}}}"#);
+        let step = r#"{"type":"assistant","uuid":"a","message":{"id":"m1","stop_reason":"tool_use","content":[{"type":"text","text":"x"}]}}"#;
+        let more = r#"{"type":"assistant","uuid":"b","message":{"id":"m2","stop_reason":"end_turn","content":[{"type":"text","text":"y"}]}}"#;
+        let lines = [
+            step.to_string(),
+            queued("n", r#""task-notification","origin":{"kind":"task-notification"}"#),
+            queued("p", r#""prompt","isMeta":true,"origin":{"kind":"peer"}"#),
+            queued("u", r#""prompt","origin":{"kind":"human"}"#),
+            more.to_string(),
+        ];
+        let items = read(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+        let seen: Vec<_> = items.iter().map(|i| (&i.id[..1], i.kind, i.begins)).collect();
+        assert_eq!(seen, [("a", ChatKind::Reply, true), ("u", ChatKind::User, true), ("b", ChatKind::Reply, true)]);
+        assert_eq!((items[1].text.as_str(), items[1].at), ("Also the pots", Some(1_772_323_202_000)));
     }
 
     #[test]

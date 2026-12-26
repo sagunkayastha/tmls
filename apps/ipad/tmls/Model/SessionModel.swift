@@ -6,7 +6,7 @@ struct SessionID: Codable, Hashable {
     let name: String
 }
 
-/// A message on its way: written while Claude works or asks, or sent and not yet in the chat.
+/// A message on its way: written while Claude asks or the host is away, or sent and not yet in the chat.
 struct Outgoing: Identifiable, Equatable {
     enum State: Equatable { case queued, sending, sent, failed(String) }
     /// It waits only because words stand in the box, which the terminal shows
@@ -229,12 +229,12 @@ final class SessionModel: Identifiable {
         return []
     }
 
-    /// Whether a message goes out at once
-    var takesMessages: Bool { hostState == .online && row.state != .running && row.state != .waiting && asking == .nothing }
+    /// Whether a message goes out at once. Also while Claude works: it reads it between two steps.
+    var takesMessages: Bool { hostState == .online && row.state != .waiting && asking == .nothing }
 
     var saveFailed = false
 
-    /// Sends the draft, or queues it while Claude works or asks
+    /// Sends the draft, or queues it while Claude asks
     func submit() {
         guard canSubmit else { return }
         // Claude opens a file by its path
@@ -327,8 +327,8 @@ final class SessionModel: Identifiable {
             } catch ActError.Asks, ActError.NotConnected {
                 // Neither of them typed anything
                 set(message, .queued)
-            } catch ActError.NoMessageBox where outgoing.contains(where: { $0.id == message && $0.chat == nil }) {
-                // A new session's first message: Claude still starts
+            } catch ActError.NoMessageBox where row.state == .running || outgoing.contains(where: { $0.id == message && $0.chat == nil }) {
+                // Claude works behind a page of its own, or still starts and this is the first message
                 set(message, .queued)
             } catch {
                 fail(message, (error as? ActError)?.words ?? error.localizedDescription)
@@ -358,7 +358,7 @@ final class SessionModel: Identifiable {
 
     private func fail(_ message: Outgoing.ID, _ why: String) { set(message, .failed(why)) }
 
-    /// One queued message for each list that shows Claude free
+    /// One queued message for each list that shows Claude's box free
     private func sendQueued() {
         guard takesMessages, !outgoing.contains(where: { $0.state == .sending }),
               let next = outgoing.first(where: { $0.state == .queued }) else { return }
