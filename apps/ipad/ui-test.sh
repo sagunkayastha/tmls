@@ -107,6 +107,7 @@ claude laptop notes-cli idle
 claude laptop web-page menu
 # Its chat is only for this part
 [ "$part" != Tables ] || claude desk garden tables
+[ "$part" != Times ] || claude desk garden times
 case $part in Film|Motion|Upright|Places|Keyboard) claude desk library long ;; esac
 # A connection is a monitor process and its child: only killing both drops it
 below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }

@@ -828,6 +828,40 @@ final class LookTests: XCTestCase {
         XCTAssertEqual(read("measure-done"), name, "the meter does not answer")
     }
 
+    /// When each message was written, and where one ends and the next begins
+    func testTimes() throws {
+        try connect("times")
+        openSession("garden")
+        appears(text("The rain has begun"), "the last answer")
+        hideKeyboard()
+        if onScreen(any("look")) { any("listButton").tap() }
+        let times = app.staticTexts.matching(identifier: "time")
+        // Two from the user, seven answers
+        XCTAssertEqual(times.count, 9, "one time for each message")
+        // Shortly after midnight there are three
+        XCTAssertGreaterThanOrEqual(app.staticTexts.matching(identifier: "day").count, 2, "a line where the day changes")
+        for (look, size) in [("light", "large"), ("dark", "large"), ("light", "accessibility-extra-extra-extra-large")] {
+            try appearance("size-\(size)")
+            try appearance(look)
+            Thread.sleep(forTimeInterval: 1)
+            try shot("\(size == "large" ? look : "largest")-end")
+            for _ in 0..<(size == "large" ? 2 : 5) { app.swipeDown(velocity: .fast) }
+            Thread.sleep(forTimeInterval: 1)
+            try shot("\(size == "large" ? look : "largest")-top")
+            for _ in 0..<(size == "large" ? 3 : 6) { app.swipeUp(velocity: .fast) }
+        }
+        try appearance("size-large")
+        // An answer that is being written: its first words stay where they are when its time comes
+        any("message").tap()
+        any("message").typeText("Is it warm?")
+        app.buttons["Send"].tap()
+        hideKeyboard()
+        appears(text("Noted."), "the answer", within: 40)
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(times.count, 11, "the two new ones have a time")
+        try shot("answered")
+    }
+
     func testTables() throws {
         try connect("tables")
         openSession("garden")

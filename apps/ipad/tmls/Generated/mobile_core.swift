@@ -557,6 +557,22 @@ fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
+    typealias FfiType = Int64
+    typealias SwiftType = Int64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int64, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -2238,6 +2254,18 @@ public struct ChatItem: Equatable, Hashable {
      * What Claude asks the user with this tool; empty for every other one
      */
     public var questions: [Question]
+    /**
+     * When the line was written, by the record itself: milliseconds since 1970
+     */
+    public var at: Int64?
+    /**
+     * A new message starts here. An answer is one message, with its steps, until Claude's turn is over.
+     */
+    public var begins: Bool
+    /**
+     * Claude's turn is over with this
+     */
+    public var ends: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2250,7 +2278,16 @@ public struct ChatItem: Equatable, Hashable {
          */output: String?, failed: Bool, 
         /**
          * What Claude asks the user with this tool; empty for every other one
-         */questions: [Question]) {
+         */questions: [Question], 
+        /**
+         * When the line was written, by the record itself: milliseconds since 1970
+         */at: Int64?, 
+        /**
+         * A new message starts here. An answer is one message, with its steps, until Claude's turn is over.
+         */begins: Bool, 
+        /**
+         * Claude's turn is over with this
+         */ends: Bool) {
         self.id = id
         self.kind = kind
         self.text = text
@@ -2259,6 +2296,9 @@ public struct ChatItem: Equatable, Hashable {
         self.output = output
         self.failed = failed
         self.questions = questions
+        self.at = at
+        self.begins = begins
+        self.ends = ends
     }
 
     
@@ -2284,7 +2324,10 @@ public struct FfiConverterTypeChatItem: FfiConverterRustBuffer {
                 detail: FfiConverterString.read(from: &buf), 
                 output: FfiConverterOptionString.read(from: &buf), 
                 failed: FfiConverterBool.read(from: &buf), 
-                questions: FfiConverterSequenceTypeQuestion.read(from: &buf)
+                questions: FfiConverterSequenceTypeQuestion.read(from: &buf), 
+                at: FfiConverterOptionInt64.read(from: &buf), 
+                begins: FfiConverterBool.read(from: &buf), 
+                ends: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -2297,6 +2340,9 @@ public struct FfiConverterTypeChatItem: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.output, into: &buf)
         FfiConverterBool.write(value.failed, into: &buf)
         FfiConverterSequenceTypeQuestion.write(value.questions, into: &buf)
+        FfiConverterOptionInt64.write(value.at, into: &buf)
+        FfiConverterBool.write(value.begins, into: &buf)
+        FfiConverterBool.write(value.ends, into: &buf)
     }
 }
 
@@ -4572,6 +4618,30 @@ fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
+    typealias SwiftType = Int64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt64.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A made-up Claude for the tests: `fake_claude.py NAME ask|edit|menu|idle|work|tables|long`.
+"""A made-up Claude for the tests: `fake_claude.py NAME ask|edit|menu|idle|work|tables|long|times`.
 
 It draws the parts of Claude Code's screen that tmls reads, keeps a status file and a
 conversation under $HOME/.claude, answers its dialog and takes messages. Everything it says is
@@ -57,18 +57,28 @@ TOPICS = {
     "work": ("Search index", "Build the search index.", "Reading the pages first.", "The index is at 62%."),
 }
 TOPICS["long"] = ("Sort the library", "Sort the library by shelf.", "I begin with the first shelf.", "All 100 shelves are sorted.")
+TOPICS["times"] = ("Water the garden", "Water the garden.", "I look at the beds first.", "The rain has begun, so I stopped the water. Nothing else to do today.")
 COMMAND = "make migrate ENV=staging \\\n  && make check ENV=staging"
 
 
+# When the lines of the first record were written: a minute apart from here on, then the real time
+then = None
+
+
 def write(entry):
+    global then
     entry.setdefault("uuid", str(uuid.uuid4()))
+    entry["timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(then or time.time()))
+    if then:
+        then = min(then + 60, time.time())
     entry["sessionId"] = ID
     with open(RECORD, "a") as f:
         f.write(json.dumps(entry, separators=(",", ":")) + "\n")
 
 
-def said(text):
+def said(text, over=True):
     write({"type": "assistant", "message": {"role": "assistant", "model": "claude-opus-5-6",
+           "id": "msg_" + uuid.uuid4().hex, "stop_reason": "end_turn" if over else "tool_use",
            "content": [{"type": "text", "text": text}],
            "usage": {"input_tokens": 1000, "cache_read_input_tokens": 230000}}})
 
@@ -80,6 +90,7 @@ def typed(text):
 def used(tool, given, result):
     use = str(uuid.uuid4())
     write({"type": "assistant", "message": {"role": "assistant", "model": "claude-opus-5-6",
+           "id": "msg_" + uuid.uuid4().hex, "stop_reason": "tool_use",
            "content": [{"type": "tool_use", "id": use, "name": tool, "input": given}],
            "usage": {"input_tokens": 1000, "cache_read_input_tokens": 230000}}})
     write({"type": "user", "message": {"role": "user", "content": [
@@ -171,9 +182,11 @@ os.makedirs(os.path.dirname(RECORD), exist_ok=True)
 os.makedirs(os.path.dirname(STATUS), exist_ok=True)
 if not os.path.exists(RECORD):
     _, wish, first, last = TOPICS[start]
+    # So that a day changes in the garden's chat
+    then = time.time() - (26 * 3600 if start == "times" else 7200)
     write({"type": "never-heard-of", "made": "up"})
     typed(wish)
-    said(first)
+    said(first, over=False)
     used("Read", {"file_path": "/made/up/orders.sql"}, "create table orders (id bigint);")
     if start == "ask":
         used("Edit", {"file_path": "/made/up/014_payments.sql", "old_string": "alter table orders add paid numeric;",
@@ -191,6 +204,19 @@ if not os.path.exists(RECORD):
                  + (f"\n\n```python\nfor book in shelf({n}):\n    if book.year < 1900:\n        book.move(to=\"cellar\", because=\"the light on this side of the room is too strong for old paper\")\n```\n\n1. The first row is full\n2. The second has room for `{n}` more" if n % 3 == 1 else ""))
             if n % 10 == 0:
                 used("Edit", {"file_path": f"/made/up/shelf-{n}.txt", "old_string": "open", "new_string": "\n".join(f"row {r}: sorted" for r in range(1, 9))}, "ok")
+    if start == "times":
+        # One answer in parts, then answers in a row that nobody asked for: a clock wakes this Claude
+        said("Bed 3 is dry, the others are not.", over=False)
+        used("Bash", {"command": "water --bed 3", "description": "Water bed 3"}, "40 litres")
+        said("**Bed 3 has its water.** I look again in the evening.")
+        then = time.time() - 3 * 3600
+        said("Bed 3 is still wet, so nothing to do.")
+        said("Bed 1 is dry now. It gets 20 litres, and I write the amount into `garden.md`.")
+        used("Bash", {"command": "water --bed 1", "description": "Water bed 1"}, "20 litres")
+        said("Bed 1 has its water.")
+        typed("Thanks! And the pots?")
+        said("The pots are full.")
+        said("One more look at the sky: clouds in the west.")
     said(last)
     if start == "menu":
         write({"type": "assistant", "message": {"role": "assistant", "model": "claude-opus-5-6",
@@ -205,7 +231,7 @@ tty.setcbreak(0)
 sys.stdout.write("\033[?2004h")
 try:
     {"ask": lambda: ask("ask"), "edit": lambda: ask("edit"), "menu": menu, "work": work,
-     "idle": lambda: box(TOPICS["idle"][3]), "tables": lambda: box("That is all."), "long": lambda: ask("ask")}[start]()
+     "idle": lambda: box(TOPICS["idle"][3]), "tables": lambda: box("That is all."), "long": lambda: ask("ask"), "times": lambda: box(TOPICS["times"][3])}[start]()
     text = ""
     while True:
         text += key()
