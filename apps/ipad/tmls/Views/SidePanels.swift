@@ -9,6 +9,7 @@ struct SidePanels<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
+    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var size = CGSize(width: 1000, height: 700)
     /// The panel under the finger, and how far the finger has gone
@@ -26,17 +27,28 @@ struct SidePanels<Content: View>: View {
         let fileWidth = width(.files)
         // Full screen covers the chat, keeping its normal column ready underneath.
         let filePart = files / max(1, fileWidth)
+        let leading = columns ? list : 0
+        let trailing = columns ? columnOfFiles * filePart : 0
+        let chat = columns && app.session(window.open).map { window.pane(of: $0) == .chat } == true
+        let inset = chat ? settledInset : 0
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The centre moves half as far as the edge, including while the finger is down.
-            .padding(.leading, columns ? list : 0)
-            .padding(.trailing, columns ? columnOfFiles * filePart : 0)
+            // Lay out the chat at its settled width once. The outer translation owns
+            // *all* horizontal motion, even when a button changes the width and centre together.
+            .padding(.horizontal, inset)
+            .transaction(value: inset) { $0.animation = nil }
+            .geometryGroup()
+            .offset(x: chat ? (leading - trailing) / 2 : 0)
+            .padding(.leading, chat ? 0 : leading)
+            .padding(.trailing, chat ? 0 : trailing)
+            .background { theme.page.colour.ignoresSafeArea() }
             .accessibilityHidden(columns ? window.showsFiles && window.filesFill : window.showsList || window.showsFiles)
             .overlay { dim(columns ? 0 : list / max(1, width(.list))) { window.showsList = false } }
             .overlay(alignment: .leading) {
                 NavigationStack { SessionList() }
                     .frame(width: width(.list))
                     .modifier(PanelEdge(shadow: !columns))
+                    .geometryGroup()
                     .offset(x: -hidden(.list, shown: list))
                     .accessibilityHidden(!window.showsList || window.filesFill)
                     .accessibilityAction(.escape) { window.showsList = false }
@@ -49,6 +61,7 @@ struct SidePanels<Content: View>: View {
                     FilesPanel()
                         .frame(width: fileWidth)
                         .modifier(PanelEdge(shadow: !columns))
+                        .geometryGroup()
                         .offset(x: hidden(.files, shown: files))
                         .accessibilityHidden(!window.showsFiles || (window.showsList && !columns))
                         .accessibilityAction(.escape) { window.closeFiles() }
@@ -82,12 +95,21 @@ struct SidePanels<Content: View>: View {
     private var columns: Bool { size.width > size.height && size.width >= 900 }
     /// Room for the chat between both
     private var three: Bool { columns && size.width >= width(.list) + Self.leastChat + Self.leastFiles }
-    private var columnOfFiles: CGFloat {
+    private var settledInset: CGFloat {
+        let left = window.showsList ? width(.list) : 0
+        let right = window.showsFiles ? filesBeside(left) : 0
+        return (left + right) / 2
+    }
+
+    private func filesBeside(_ left: CGFloat) -> CGFloat {
         let alone = min(620, size.width * 0.46)
+        return three ? min(alone, size.width - left - Self.leastChat) : alone
+    }
+
+    private var columnOfFiles: CGFloat {
         // Keep the navigation path and loaded file, but don't lay out a hidden file
         // at every intermediate width of a three-column sidebar drag.
-        guard window.showsFiles || moved?.panel == .files else { return alone }
-        return three ? min(alone, size.width - shown(.list) - Self.leastChat) : alone
+        filesBeside(window.showsFiles || moved?.panel == .files ? shown(.list) : 0)
     }
 
     /// Only overlays have a shadow to move off screen.

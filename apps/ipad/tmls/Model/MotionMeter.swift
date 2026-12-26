@@ -17,6 +17,12 @@ import SwiftUI
         meter.lines.append(String(format: "event\t%.2f\tchat scroll", meter.clock))
     }
 
+    /// Count changes to the actual scroll view's width independently of the panel offset.
+    static func chatWidthChanged() {
+        guard let meter = one else { return }
+        meter.lines.append(String(format: "event\t%.2f\tchat width", meter.clock))
+    }
+
     static func start(_ window: WindowModel) {
         guard one == nil, let folder = ProcessInfo.processInfo.environment["TMLS_MEASURE"] else { return }
         #if targetEnvironment(simulator)

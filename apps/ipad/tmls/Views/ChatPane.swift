@@ -120,6 +120,7 @@ struct ChatPane: View {
         .ground(theme.page)
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("chat")
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in MotionMeter.chatWidthChanged() }
         .overlay {
             if session.chat.isEmpty {
                 if session.chatLoaded {
