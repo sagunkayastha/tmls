@@ -28,25 +28,17 @@ struct ChatPane: View {
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     /// A finger moves the chat, or it still runs from that
     @State private var moving = false
-    /// What the chat said last about its end, also while a finger moved it
+    /// Also while a finger moves it
     @State private var endInSight = true
 
     @State private var settled = false
     @State private var today = Calendar.current.startOfDay(for: .now)
 
-    /// Compare both edges in one scroll layout, including the bar over the last line.
-    /// Only crossing the threshold needs a callback while the text moves.
-    private struct Extent: Equatable {
-        static let margin: CGFloat = 14
-        let height: CGFloat
-        let endInSight: Bool
+    private static let margin: CGFloat = 14
 
-        init(_ geometry: ScrollGeometry) {
-            height = geometry.contentSize.height
-            let bottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
-            endInSight = height - Self.margin <= bottom + 30
-        }
-    }
+    /// Where the bar under the chat begins, on the screen. Only `EndWatch` reads it.
+    @Observable final class BarEdge { var top: CGFloat = 0 }
+    @State private var bar = BarEdge()
 
     /// So many blocks are laid out at first, and with each "Earlier"
     private static let few = 40
@@ -101,19 +93,20 @@ struct ChatPane: View {
             .frame(maxWidth: .infinity)
             .dynamicTypeSize(chatType)
             .padding(.horizontal, 20)
+            .modifier(EndWatch(bar: bar) { inSight in
+                endInSight = inSight
+                // The end came into sight without a finger: more room, or less text
+                if away, !moving, settled, inSight { atEnd() }
+            })
         }
         // Margins, not padding: scrolling to the last block keeps them
-        .contentMargins(.vertical, Extent.margin, for: .scrollContent)
+        .contentMargins(.vertical, Self.margin, for: .scrollContent)
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(away || moving ? nil : .bottom, for: .sizeChanges)
         .scrollPosition($position, anchor: .bottom)
         // Let the bottom anchor follow the keyboard. Its frame and safe-area inset can
         // finish separately. Only a change in the transcript or bar itself needs a request.
-        .onScrollGeometryChange(for: Extent.self) { Extent($0) } action: { old, new in
-            if endInSight != new.endInSight { endInSight = new.endInSight }
-            if old.height != new.height { followEnd() }
-            if away, !moving, settled, new.endInSight { atEnd() }
-        }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in followEnd() }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             today = Calendar.current.startOfDay(for: .now)
         }
@@ -154,7 +147,7 @@ struct ChatPane: View {
             }
         }
         .animation(.smooth, value: away)
-        .onScrollPhaseChange { _, new, context in
+        .onScrollPhaseChange { _, new in
             // Only what fingers and the pointer did, not the chat's own scrolling
             if new == .interacting {
                 moving = true
@@ -162,8 +155,7 @@ struct ChatPane: View {
             }
             guard new == .idle, moving else { return }
             moving = false
-            // At rest the geometry can still be the one before the last step
-            if endInSight || Extent(context.geometry).endInSight {
+            if endInSight {
                 atEnd()
             } else {
                 window.scrolledUp.insert(session.id)
@@ -190,6 +182,7 @@ struct ChatPane: View {
             .animation(.smooth, value: session.outgoing)
             .animation(.smooth, value: session.attachments.map(\.id))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in followEnd() }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bar.top = $0 }
         }
         .modifier(ChatColumn(session: session.id, writing: $writing))
         // Only with a real keyboard: the screen's own would cover half of the chat
@@ -220,6 +213,17 @@ struct ChatPane: View {
     private func atEnd() {
         window.scrolledUp.remove(session.id)
         window.firstShown[session.id] = nil
+    }
+}
+
+/// Says when the end of the chat comes over the bar's edge or goes behind it, not each point of a scroll
+private struct EndWatch: ViewModifier {
+    let bar: ChatPane.BarEdge
+    let changed: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        let edge = bar.top + 30
+        content.onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY <= edge } action: { changed($0) }
     }
 }
 

@@ -85,6 +85,8 @@ struct SessionList: View {
             }
         }
         .listStyle(.sidebar)
+        // The bar with the search has room of its own
+        .contentMargins(.top, 0, for: .scrollContent)
         .ground(theme.page)
         .animation(.smooth, value: rows)
         .gesture(TouchWatch { hold.touch($0) })
