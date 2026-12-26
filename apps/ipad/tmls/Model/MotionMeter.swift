@@ -12,6 +12,27 @@ import SwiftUI
 @MainActor final class MotionMeter: NSObject {
     private static var one: MotionMeter?
 
+    // Count recognizer callbacks and actual SwiftUI writes without formatting a line per sample.
+    private var panStart = 0.0
+    private var samples = 0
+    private var updates = 0
+
+    static func panSample(changed: Bool) {
+        guard let meter = one else { return }
+        if meter.samples == 0 { meter.panStart = meter.clock }
+        meter.samples += 1
+        if changed { meter.updates += 1 }
+    }
+
+    static func panEnded(_ panel: SidePanel) {
+        guard let meter = one, meter.samples > 0 else { return }
+        let name = panel == .list ? "list" : "files"
+        let time = String(format: "event\t%.2f\tpan \(name) %.2f", meter.clock, meter.panStart)
+        meter.lines.append(time + " \(meter.samples) \(meter.updates)")
+        meter.samples = 0
+        meter.updates = 0
+    }
+
     static func scrolling() {
         guard let meter = one else { return }
         meter.lines.append(String(format: "event\t%.2f\tchat scroll", meter.clock))

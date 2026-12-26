@@ -63,8 +63,8 @@ struct SidePanels<Content: View>: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var size = CGSize(width: 1000, height: 700)
-    /// The panel under the finger, and how far the finger has gone
-    @State private var moved: (panel: SidePanel, by: CGFloat)?
+    /// Keep only the visible distance. A finger can travel well beyond either stop.
+    @State private var moved: (panel: SidePanel, visible: CGFloat)?
     /// The files are not looked at before they are wanted
     @State private var filesUsed = false
 
@@ -93,10 +93,8 @@ struct SidePanels<Content: View>: View {
             .accessibilityHidden(columns ? window.showsFiles && window.filesFill : window.showsList || window.showsFiles)
             .overlay { dim(columns ? 0 : list / max(1, width(.list))) { window.showsList = false } }
             .overlay(alignment: .leading) {
-                NavigationStack { SessionList() }
-                    .frame(width: width(.list))
-                    .modifier(PanelEdge(shadow: !columns))
-                    .geometryGroup()
+                ListColumn(width: width(.list), shadow: !columns)
+                    .equatable()
                     .offset(x: -hidden(.list, shown: list))
                     .accessibilityHidden(!window.showsList || window.filesFill)
                     .accessibilityAction(.escape) { window.showsList = false }
@@ -123,7 +121,7 @@ struct SidePanels<Content: View>: View {
                 // With the keyboard's part: it does not turn the iPad
                 Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }.ignoresSafeArea()
             }
-            .gesture(SidePan(may: panel, moved: { moved = ($0, $1) }, ended: settle))
+            .gesture(SidePan(may: panel, moved: move, ended: settle))
             .onChange(of: columns, initial: true) { _, columns in window.columns = columns }
             .onChange(of: three, initial: true) { _, fits in
                 window.fitsBoth = fits
@@ -179,12 +177,25 @@ struct SidePanels<Content: View>: View {
 
     /// How much of the panel is in sight
     private func shown(_ panel: SidePanel) -> CGFloat {
-        shown(panel, by: moved?.panel == panel ? (moved?.by ?? 0) : 0)
+        if let moved, moved.panel == panel { return min(moved.visible, width(panel)) }
+        return isOpen(panel) ? width(panel) : 0
     }
 
     private func shown(_ panel: SidePanel, by: CGFloat) -> CGFloat {
-        let rest = isOpen(panel) ? width(panel) : 0
-        return min(max(rest + (panel == .list ? by : -by), 0), width(panel))
+        let total = width(panel)
+        let rest = isOpen(panel) ? total : 0
+        return min(max(rest + (panel == .list ? by : -by), 0), total)
+    }
+
+    private func move(_ panel: SidePanel, by: CGFloat) {
+        // Always use absolute pan translation, so a reversal catches the edge exactly.
+        let visible = shown(panel, by: by)
+        let changed = moved?.panel != panel || moved?.visible != visible
+        MotionMeter.panSample(changed: changed)
+        guard changed else { return }
+        var transaction = Transaction()
+        transaction.isContinuous = true
+        withTransaction(transaction) { moved = (panel, visible) }
     }
 
     /// What a slide that starts at `start` moves, if anything
@@ -206,10 +217,12 @@ struct SidePanels<Content: View>: View {
     }
 
     private func settle(_ panel: SidePanel, by: CGFloat, speed: CGFloat) {
+        MotionMeter.panEnded(panel)
         let direction: CGFloat = panel == .list ? 1 : -1
         let opens = shown(panel, by: by) + direction * speed * 0.2 > width(panel) / 2
         withAnimation(calm ? nil : .smooth(duration: 0.3)) {
             moved = nil
+            guard opens != isOpen(panel) else { return }
             if panel == .list { window.showsList = opens } else { if opens { window.showsFiles = true } else { window.closeFiles() } }
         }
     }
@@ -224,6 +237,20 @@ struct SidePanels<Content: View>: View {
                 .onTapGesture { withAnimation(.snappy(duration: 0.3)) { close() } }
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// Changes inside SessionList still update its rows. Its stack does not need a
+/// new root for every change of the offset outside this view.
+private struct ListColumn: View, Equatable {
+    let width: CGFloat
+    let shadow: Bool
+
+    var body: some View {
+        NavigationStack { SessionList() }
+            .frame(width: width)
+            .modifier(PanelEdge(shadow: shadow))
+            .geometryGroup()
     }
 }
 
