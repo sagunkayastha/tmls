@@ -698,11 +698,16 @@ final class LookTests: XCTestCase {
             XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
             try shot("after-\(name)")
             try phase("keyboard \(name)")
+            let reference = text("All 100 shelves are sorted")
+            XCTAssertTrue(reference.exists)
+            let endY = reference.frame.maxY
             for _ in 0..<2 {
                 any("message").tap()
                 Thread.sleep(forTimeInterval: 1.5)
                 hideKeyboard()
                 Thread.sleep(forTimeInterval: 1.5)
+                XCTAssertEqual(reference.frame.maxY, endY, accuracy: 1, "chat moved after keyboard dismissal \(name)")
+                XCTAssertLessThanOrEqual(reference.frame.maxY, any("question").frame.minY, "chat behind question \(name)")
             }
             try phase("card \(name)")
             for _ in 0..<2 {

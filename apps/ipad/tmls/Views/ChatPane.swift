@@ -52,11 +52,6 @@ struct ChatPane: View {
         return all[(start ?? max(0, all.count - Self.few))...]
     }
 
-    /// What moves the end of the chat away from the end of the screen
-    private struct Extent: Equatable {
-        let content, bottom, height: CGFloat
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: roomy ? 26 : 18) {
@@ -104,13 +99,11 @@ struct ChatPane: View {
         // Margins, not padding: scrolling to the last block keeps them
         .contentMargins(.vertical, 14, for: .scrollContent)
         .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(away || moving ? nil : .bottom, for: .sizeChanges)
         .scrollPosition($position, anchor: .bottom)
-        // The iPad turns, a panel or a question opens, the chat grows: who was at the end stays there
-        .onScrollGeometryChange(for: Extent.self) {
-            Extent(content: $0.contentSize.height, bottom: $0.contentInsets.bottom, height: $0.containerSize.height)
-        } action: { _, _ in
-            if !away, !moving { position.scrollTo(edge: .bottom) }
-        }
+        // Let the bottom anchor follow the keyboard. Its frame and safe-area inset can
+        // finish separately. Only a change in the transcript or bar itself needs a request.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in followEnd() }
         .onAppear {
             if app.preferences.opensAtEnd { atEnd() } else { toPlace() }
         }
@@ -178,6 +171,7 @@ struct ChatPane: View {
             .animation(.smooth, value: session.answering)
             .animation(.smooth, value: session.outgoing)
             .animation(.smooth, value: session.attachments.map(\.id))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in followEnd() }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bar in
                 edges.bar = bar
                 if away, !moving, edges.settled, edges.endInSight { atEnd() }
@@ -197,6 +191,10 @@ struct ChatPane: View {
         .task(id: phase == .background) {
             if phase != .background { await session.readAlong() }
         }
+    }
+
+    private func followEnd() {
+        if !away, !moving { position.scrollTo(edge: .bottom) }
     }
 
     /// To where the user was, if that is not the end
