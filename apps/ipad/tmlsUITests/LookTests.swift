@@ -674,6 +674,10 @@ final class LookTests: XCTestCase {
             XCTAssertEqual(app.navigationBars["library"].frame.minX, bar.minX, accuracy: 1)
             XCTAssertEqual(app.navigationBars["library"].frame.maxX, bar.maxX, accuracy: 1)
         }
+        // Making this page again can hide a gap that stays on the first chat
+        try phase("keyboard fresh")
+        checkKeyboard("fresh", times: 4, requireKeys: true)
+        try shot("fresh-dismissed")
         // The film also covers the intermediate frames, before XCTest waits for idle.
         try phase("open list for overview")
         openList()
@@ -799,21 +803,7 @@ final class LookTests: XCTestCase {
         XCTAssertFalse(onScreen(any("look")), "the list is still open \(name)")
         try phase("keyboard \(name)")
         try shot("after-\(name)")
-        let reference = text("All 100 shelves are sorted")
-        XCTAssertTrue(reference.exists)
-        let endY = reference.frame.maxY
-        let messageY = any("message").frame.maxY
-        let questionY = any("question").frame.minY
-        for _ in 0..<2 {
-            any("message").tap()
-            Thread.sleep(forTimeInterval: 1.5)
-            hideKeyboard()
-            Thread.sleep(forTimeInterval: 1.5)
-            XCTAssertEqual(reference.frame.maxY, endY, accuracy: 1, "chat moved after keyboard dismissal \(name)")
-            XCTAssertEqual(any("message").frame.maxY, messageY, accuracy: 1, "gap under the message box \(name)")
-            XCTAssertEqual(any("question").frame.minY, questionY, accuracy: 1, "question moved \(name)")
-            XCTAssertLessThanOrEqual(reference.frame.maxY, any("question").frame.minY, "chat behind question \(name)")
-        }
+        checkKeyboard(name, times: 2)
         try phase("card \(name)")
         app.buttons["Approve"].tap()
         XCTAssertTrue(app.buttons["Approve"].waitForNonExistence(timeout: 20), "the answer")
@@ -825,6 +815,30 @@ final class LookTests: XCTestCase {
         appears(app.buttons["Approve"], "the question again", within: 40)
         Thread.sleep(forTimeInterval: 2)
         try phase("end")
+    }
+
+    private func checkKeyboard(_ name: String, times: Int, requireKeys: Bool = false) {
+        let reference = text("All 100 shelves are sorted")
+        XCTAssertTrue(reference.exists)
+        let endY = reference.frame.maxY
+        let messageY = any("message").frame.maxY
+        let questionY = any("question").frame.minY
+        for attempt in 1...times {
+            any("message").tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            if requireKeys {
+                let keys = app.keyboards.firstMatch
+                XCTAssertTrue(keys.exists && keys.frame.intersection(app.frame).height > 100,
+                              "no software keyboard \(name) \(attempt)")
+                XCTAssertLessThan(any("message").frame.maxY, messageY - 100, "box did not rise \(name) \(attempt)")
+            }
+            hideKeyboard()
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertEqual(reference.frame.maxY, endY, accuracy: 1, "chat moved after keyboard dismissal \(name) \(attempt)")
+            XCTAssertEqual(any("message").frame.maxY, messageY, accuracy: 1, "gap under the message box \(name) \(attempt)")
+            XCTAssertEqual(any("question").frame.minY, questionY, accuracy: 1, "question moved \(name) \(attempt)")
+            XCTAssertLessThanOrEqual(reference.frame.maxY, any("question").frame.minY, "chat behind question \(name) \(attempt)")
+        }
     }
 
     private func finger(_ name: String) throws {

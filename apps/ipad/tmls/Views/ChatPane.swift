@@ -1,4 +1,3 @@
-import Combine
 import GameController
 import SwiftUI
 
@@ -188,7 +187,7 @@ struct ChatPane: View {
             .animation(.smooth, value: session.attachments.map(\.id))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in followEnd() }
         }
-        .modifier(ChatColumn())
+        .modifier(ChatColumn(session: session.id, writing: $writing))
         // Only with a real keyboard: the screen's own would cover half of the chat
         .task {
             // It is found a moment after the app has started
@@ -489,17 +488,6 @@ private struct MessageBox: View {
                 .lineLimit(1...8)
                 .dynamicTypeSize(chatType)
                 .focused(focused)
-                // Hide Keyboard can collapse the keys to the input assistant without
-                // ending editing. Only finish a full-to-compact dismissal in this field.
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { note in
-                    guard focused.wrappedValue, let screen = note.object as? UIScreen,
-                          let before = note.userInfo?[UIResponder.keyboardFrameBeginUserInfoKey] as? CGRect,
-                          let after = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
-                          screen.bounds.intersection(before).height > 100,
-                          after.width == before.width, after.maxY >= screen.bounds.maxY else { return }
-                    let remaining = screen.bounds.intersection(after).height
-                    if remaining > 0 && remaining <= 100 { focused.wrappedValue = false }
-                }
                 .padding(.vertical, 8)
                 .padding(.leading, 2)
                 // A keyboard's Return sends; with Shift, or on the screen's keyboard, it is a new line

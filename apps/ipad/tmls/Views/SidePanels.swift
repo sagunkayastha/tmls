@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 enum SidePanel { case list, files }
@@ -9,6 +10,11 @@ extension EnvironmentValues {
 
 struct ChatColumn: ViewModifier {
     @Environment(\.sessionColumnWidth) private var width
+    @Environment(WindowModel.self) private var window
+    let session: SessionID
+    let writing: FocusState<Bool>.Binding
+    private enum Keys { case absent, visible, editing }
+    @State private var keys = Keys.absent
 
     func body(content: Content) -> some View {
         content
@@ -17,6 +23,33 @@ struct ChatColumn: ViewModifier {
             // Accept even a narrower proposal. Centre the fixed transcript in the live column.
             .frame(minWidth: 0, maxWidth: .infinity)
             .geometryGroup()
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { frame($0) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { frame($0) }
+            .onChange(of: writing.wrappedValue) { _, focused in
+                // The first frame can arrive before SwiftUI publishes focus.
+                if focused && keys == .visible { keys = .editing }
+            }
+            .onDisappear {
+                keys = .absent
+                if window.compactKeyboardFor == session { window.compactKeyboardFor = nil }
+            }
+    }
+
+    // The simulator reports 428 -> 81 without a hide notification. Focus may have
+    // left by the second frame. Remember the full keys, including across repeated frames.
+    private func frame(_ note: Notification) {
+        guard window.open == session, let screen = note.object as? UIScreen,
+              let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let height = screen.bounds.intersection(end).height
+        if height > 100 {
+            keys = writing.wrappedValue ? .editing : .visible
+            if window.compactKeyboardFor != nil { window.compactKeyboardFor = nil }
+        } else if height > 0 && keys == .editing {
+            if window.compactKeyboardFor != session { window.compactKeyboardFor = session }
+        } else if note.name == UIResponder.keyboardDidChangeFrameNotification {
+            keys = .absent
+            if window.compactKeyboardFor != nil { window.compactKeyboardFor = nil }
+        }
     }
 }
 
@@ -53,6 +86,9 @@ struct SidePanels<Content: View>: View {
             // Every page and its navigation bar share the same two moving edges.
             .padding(.leading, leading)
             .padding(.trailing, trailing)
+            // Apply above NavigationStack so the scroll view and its safeAreaBar
+            // get the same bottom edge. Keep the container's home-indicator inset.
+            .ignoresSafeArea(window.compactKeyboardFor == nil ? [] : .keyboard, edges: .bottom)
             .background { theme.page.colour.ignoresSafeArea() }
             .accessibilityHidden(columns ? window.showsFiles && window.filesFill : window.showsList || window.showsFiles)
             .overlay { dim(columns ? 0 : list / max(1, width(.list))) { window.showsList = false } }

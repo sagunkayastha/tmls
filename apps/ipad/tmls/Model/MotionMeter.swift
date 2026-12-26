@@ -72,6 +72,7 @@ import SwiftUI
         let asks = window.app.session(window.open).map { $0.asking != .nothing } ?? false
         for (what, now) in [("list", window.showsList ? "opens" : "closes"), ("files", window.showsFiles ? "opens" : "closes"),
                             ("width", window.filesFill ? "full" : "normal"),
+                            ("keyboard inset", window.compactKeyboardFor == nil ? "system" : "compact ignored"),
                             ("page", window.open == nil ? "overview" : "chat"), ("file", window.stops.isEmpty ? "closes" : "opens"),
                             ("card", asks ? "comes" : "goes"), ("keyboard", keyboard)] where last[what] != now {
             if last[what] != nil { lines.append(String(format: "event\t%.2f\t", clock) + "\(what) \(now)") }
