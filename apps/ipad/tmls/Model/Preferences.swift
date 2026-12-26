@@ -75,6 +75,8 @@ final class Preferences {
     var showsSteps: Bool { didSet { keep(showsSteps, "showsSteps") } }
     /// Else at the place where the user left the chat
     var opensAtEnd: Bool { didSet { keep(opensAtEnd, "opensAtEnd") } }
+    /// The computers whose sessions the list does not show
+    var folded: Set<UUID> { didSet { keep(folded.map(\.uuidString), "folded") } }
     /// The session that hears of problems with this app
     var reports: SessionID? { didSet { keep(try? JSONEncoder().encode(reports), "reports") } }
 
@@ -90,6 +92,7 @@ final class Preferences {
         returnSends = saved.object(forKey: "returnSends") as? Bool ?? true
         showsSteps = saved.object(forKey: "showsSteps") as? Bool ?? true
         opensAtEnd = saved.object(forKey: "opensAtEnd") as? Bool ?? true
+        folded = Set((saved.stringArray(forKey: "folded") ?? []).compactMap(UUID.init))
         reports = saved.data(forKey: "reports").flatMap { try? JSONDecoder().decode(SessionID?.self, from: $0) }
     }
 

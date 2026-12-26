@@ -108,6 +108,8 @@ claude laptop web-page menu
 # Its chat is only for this part
 [ "$part" != Tables ] || claude desk garden tables
 [ "$part" != Times ] || claude desk garden times
+# More than fit on the screen
+[ "$part" != List ] || for s in orchard harbour quarry meadow; do claude laptop $s idle; done
 case $part in Film|Motion|Upright|Places|Keyboard) claude desk library long ;; esac
 # A connection is a monitor process and its child: only killing both drops it
 below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }

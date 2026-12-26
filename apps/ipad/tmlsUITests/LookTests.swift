@@ -828,6 +828,66 @@ final class LookTests: XCTestCase {
         XCTAssertEqual(read("measure-done"), name, "the meter does not answer")
     }
 
+    /// The head of the list while it scrolls, computers that are folded, a message while Claude works
+    func testList() throws {
+        try connect("list")
+        openList()
+        app.buttons["All"].firstMatch.tap()
+        appears(any("session harbour"), "all sessions")
+        let scroll = { (from: Double, to: Double) in
+            self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: from))
+                .press(forDuration: 0.02, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: to)))
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        for look in ["light", "dark"] {
+            try appearance(look)
+            try shot("top-\(look)")
+            scroll(0.8, 0.55)
+            try shot("scrolled-\(look)")
+            scroll(0.8, 0.3)
+            try shot("far-\(look)")
+            XCTAssertFalse(onScreen(any("tabs")), "the tabs do not scroll away")
+            for _ in 0..<3 { scroll(0.4, 0.9) }
+            XCTAssertTrue(onScreen(any("tabs")), "the tabs do not come back")
+        }
+        try appearance("light")
+
+        any("fold desk").tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(any("session api-refactor").exists, "folded away")
+        XCTAssertTrue(onScreen(any("session greeting")), "the other computer")
+        XCTAssertTrue(onScreen(any("folded waits")), "that a session waits there")
+        try shot("folded")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Waiting'")).firstMatch.tap()
+        appears(any("session api-refactor"), "what waits, also on a folded computer")
+        app.buttons["All"].firstMatch.tap()
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("api-")
+        appears(any("session api-refactor"), "the search finds it")
+        search.buttons.firstMatch.tap()
+        hideKeyboard()
+        app.terminate()
+        app.launch()
+        openList()
+        app.buttons["All"].firstMatch.tap()
+        appears(any("session greeting"), "the list after a new start")
+        XCTAssertFalse(any("session api-refactor").exists, "still folded after a new start")
+        any("fold desk").tap()
+        appears(any("session api-refactor"), "unfolded")
+        try shot("unfolded")
+
+        openSession("search-index")
+        any("message").tap()
+        any("message").typeText("Also the drawings")
+        app.buttons["Send"].tap()
+        appears(text("I read that while I work."), "Claude's answer in the middle of its work", within: 30)
+        hideKeyboard()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(any("outgoing").exists, "it still waits")
+        try shot("while-working")
+    }
+
     /// When each message was written, and where one ends and the next begins
     func testTimes() throws {
         try connect("times")

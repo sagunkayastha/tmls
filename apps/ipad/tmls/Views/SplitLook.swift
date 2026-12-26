@@ -25,12 +25,18 @@ struct SessionList: View {
     var body: some View {
         let rows = held ?? current
         List {
+            // It scrolls away with the rows
+            TabPicker()
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 6, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             ForEach(app.hosts.filter { rows.problems.contains($0.id) }) { host in
                 HostProblemRow(host: host)
             }
             ForEach(rows.sections) { section in
                 let found = section.sessions
                 if section.id != nil || !found.isEmpty {
+                    let folds = section.id.map { app.preferences.folded.contains($0) } ?? false
                     Section {
                         ForEach(found, id: \.self) { id in
                             if let session = app.session(id) {
@@ -60,7 +66,10 @@ struct SessionList: View {
                         }
                     } header: {
                         if let host = app.hosts.first(where: { $0.id == section.id }) {
-                            MachineHeading(host: host, count: found.count).accessibilityIdentifier("machine \(host.shortName)")
+                            MachineHeading(host: host, count: section.count, waits: section.waits, folds: folding ? folds : nil) {
+                                withAnimation(.snappy(duration: 0.3)) { fold(host.id) }
+                            }
+                            .accessibilityIdentifier("machine \(host.shortName)")
                         }
                     }
                 }
@@ -74,19 +83,25 @@ struct SessionList: View {
         .onChange(of: hold.holds) { _, holds in held = holds ? current : nil }
         .refreshable { app.refresh() }
         .overlay { if rows.sections.allSatisfy({ $0.id == nil && $0.sessions.isEmpty }), rows.problems.isEmpty {
-            if words.isEmpty { EmptyTab(tab: window.tab) } else { ContentUnavailableView.search(text: words) }
+            // The tabs under it can be tapped
+            Group { if words.isEmpty { EmptyTab(tab: window.tab) } else { ContentUnavailableView.search(text: words) } }
+                .allowsHitTesting(false)
         } }
         // In all sessions, whatever the tab
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Session or computer")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Session or computer")
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .safeAreaBar(edge: .top) { TabPicker().padding(.horizontal, 16).padding(.bottom, 6) }
+        // What stays at the top is the page itself: no row shows through it
+        .toolbarBackground(theme.page.colour, for: .navigationBar)
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .scrollEdgeEffectHidden(true, for: .top)
         // Another tab is meant to change the rows, also under the finger that chose it
         .onChange(of: window.tab) {
             search = ""
             if held != nil { held = current }
         }
         .onChange(of: search) { if held != nil { held = current } }
+        .onChange(of: app.preferences.folded) { if held != nil { held = current } }
         .navigationTitle("Sessions")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { LookMenu(window: window) }
@@ -99,6 +114,13 @@ struct SessionList: View {
         }
     }
 
+    /// Only in All: the other tabs and the search show what they find
+    private var folding: Bool { window.tab == .all && words.isEmpty }
+
+    private func fold(_ host: HostModel.ID) {
+        if app.preferences.folded.remove(host) == nil { app.preferences.folded.insert(host) }
+    }
+
     private func choose(_ id: SessionID) {
         window.open = id
         window.leaveList()
@@ -108,13 +130,14 @@ struct SessionList: View {
         let tab = window.tab
         guard tab != .main || !words.isEmpty else {
             return ListRows(problems: app.hosts.filter { $0.problem != nil }.map(\.id),
-                            sections: [ListRows.Section(id: nil, sessions: window.sessions(in: tab).map(\.id))])
+                            sections: [ListRows.Section(id: nil, sessions: window.sessions(in: tab).map(\.id), count: 0, waits: 0)])
         }
         return ListRows(problems: [], sections: (words.isEmpty ? window.machines(in: tab) : window.found(words)).map { machine in
+            let hidden = folding && app.preferences.folded.contains(machine.host.id)
             // What waits comes first
-            ListRows.Section(id: machine.host.id, sessions: SessionState.sections.flatMap { state in
+            return ListRows.Section(id: machine.host.id, sessions: hidden ? [] : SessionState.sections.flatMap { state in
                 machine.sessions.filter { $0.row.state == state }.map(\.id)
-            })
+            }, count: machine.sessions.count, waits: machine.sessions.count(where: \.waits))
         })
     }
 }
@@ -125,6 +148,9 @@ private struct ListRows: Equatable {
         /// The computer; none: the main sessions, in their own order
         let id: HostModel.ID?
         let sessions: [SessionID]
+        /// Also of those that are folded away
+        let count: Int
+        let waits: Int
     }
 
     /// Only for the main sessions: else the headings say it
@@ -136,11 +162,34 @@ private struct ListRows: Equatable {
 struct MachineHeading: View {
     let host: HostModel
     let count: Int
+    var waits = 0
+    /// Whether its sessions are folded away; `nil` where they cannot be
+    var folds: Bool?
+    var fold: () -> Void = {}
     @State private var showsDetail = false
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(host.shortName).fontWeight(.semibold).foregroundStyle(.primary)
+            if let folds {
+                Button(action: fold) {
+                    HStack(spacing: 6) {
+                        name
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(folds ? 0 : 90))
+                    }
+                    .frame(minHeight: 32)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .hoverEffect()
+                .accessibilityLabel(host.shortName)
+                .accessibilityValue(folds ? "Folded, \(count) sessions, \(waits) waiting" : "Unfolded, \(count) sessions")
+                .accessibilityIdentifier("fold \(host.shortName)")
+            } else {
+                name
+            }
             if let problem = host.problem {
                 Button { showsDetail = true } label: {
                     Label(problem.title, systemImage: "wifi.exclamationmark").font(.subheadline).lineLimit(1)
@@ -153,12 +202,20 @@ struct MachineHeading: View {
                 Text("Connecting").font(.subheadline)
             }
             Spacer(minLength: 8)
+            if folds == true, waits > 0 {
+                StatusMark(state: .waiting).accessibilityLabel("\(waits) waiting").accessibilityIdentifier("folded waits")
+            }
             Text(count, format: .number).contentTransition(.numericText())
         }
+        // All of the line, not only the name
+        .contentShape(.rect)
+        .onTapGesture { if folds != nil { fold() } }
         .foregroundStyle(.secondary)
         .textCase(nil)
         .accessibilityElement(children: .contain)
     }
+
+    private var name: some View { Text(host.shortName).fontWeight(.semibold).foregroundStyle(.primary) }
 }
 
 private struct HostProblemDetail: View {
