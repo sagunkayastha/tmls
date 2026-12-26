@@ -6,6 +6,7 @@ struct TerminalPane: View {
     let session: SessionModel
     @Environment(WindowModel.self) private var window
     @Environment(\.codeType) private var codeType
+    @Environment(\.sessionColumnWidth) private var columnWidth
     /// Files on their way to the host
     @State private var uploading = 0
     @State private var problem: String?
@@ -15,7 +16,7 @@ struct TerminalPane: View {
             // Not to the sides: under the list it would shine through
             SwiftUI.Color.black.ignoresSafeArea(edges: .vertical)
             if let terminal = window.terminal(of: session) {
-                TerminalHost(view: terminal.view)
+                TerminalHost(view: terminal.view, gridWidth: columnWidth.map { max(1, $0 - 8) })
                     .padding(.horizontal, 4)
                 status(of: terminal)
                 if uploading > 0 { banner { ProgressView(); Text("Uploading…") } }
@@ -112,23 +113,57 @@ struct TerminalPane: View {
 /// the old one going away does not take it back.
 private struct TerminalHost: UIViewRepresentable {
     let view: TerminalView
+    let gridWidth: CGFloat?
 
     final class Holder: UIView {
-        func hold(_ view: UIView) {
-            guard view.superview !== self else { return }
-            subviews.forEach { $0.removeFromSuperview() }
-            view.frame = bounds
-            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            addSubview(view)
+        // Transform a plain wrapper. SwiftTerm must see only the final width in its frame.
+        private let grid = UIView()
+        private var width: CGFloat?
+        private weak var preview: UIView?
+
+        func hold(_ view: UIView, width: CGFloat?) {
+            if grid.superview == nil { addSubview(grid) }
+            if view.superview !== grid {
+                preview?.removeFromSuperview()
+                grid.subviews.forEach { $0.removeFromSuperview() }
+                view.autoresizingMask = []
+                grid.addSubview(view)
+            }
+            self.width = width
+            setNeedsLayout()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let terminal = grid.subviews.first, bounds.width > 0, bounds.height > 0 else { return }
+            let target = width ?? bounds.width
+            // Keep the complete previous screen across the host round trip, including
+            // when widening. A quiet shell may send no output, so never wait indefinitely.
+            if width != nil, preview == nil, terminal.bounds.width > 0, terminal.bounds.width != target,
+               !UIAccessibility.isReduceMotionEnabled, let image = terminal.snapshotView(afterScreenUpdates: false) {
+                image.isUserInteractionEnabled = false
+                image.accessibilityElementsHidden = true
+                image.frame = bounds
+                image.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                addSubview(image)
+                preview = image
+                UIView.animate(withDuration: 0.1, delay: 0.15, options: [.allowUserInteraction]) {
+                    image.alpha = 0
+                } completion: { _ in image.removeFromSuperview() }
+            }
+            grid.bounds = CGRect(x: 0, y: 0, width: target, height: bounds.height)
+            grid.center = CGPoint(x: bounds.midX, y: bounds.midY)
+            grid.transform = CGAffineTransform(scaleX: bounds.width / target, y: 1)
+            if terminal.frame != grid.bounds { terminal.frame = grid.bounds }
         }
     }
 
     func makeUIView(context: Context) -> Holder {
         let holder = Holder()
         holder.clipsToBounds = true
-        holder.hold(view)
+        holder.hold(view, width: gridWidth)
         return holder
     }
 
-    func updateUIView(_ holder: Holder, context: Context) { holder.hold(view) }
+    func updateUIView(_ holder: Holder, context: Context) { holder.hold(view, width: gridWidth) }
 }

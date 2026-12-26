@@ -28,22 +28,17 @@ struct ChatPane: View {
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     /// A finger moves the chat, or it still runs from that
     @State private var moving = false
+    /// Also while a finger moves it
+    @State private var endInSight = true
 
     @State private var settled = false
+    @State private var today = Calendar.current.startOfDay(for: .now)
 
-    /// Compare both edges in one scroll layout, including the bar over the last line.
-    /// Only crossing the threshold needs a callback while the text moves.
-    private struct Extent: Equatable {
-        static let margin: CGFloat = 14
-        let height: CGFloat
-        let endInSight: Bool
+    private static let margin: CGFloat = 14
 
-        init(_ geometry: ScrollGeometry) {
-            height = geometry.contentSize.height
-            let bottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
-            endInSight = height - Self.margin <= bottom + 30
-        }
-    }
+    /// Where the bar under the chat begins, on the screen. Only `EndWatch` reads it.
+    @Observable final class BarEdge { var top: CGFloat = 0 }
+    @State private var bar = BarEdge()
 
     /// So many blocks are laid out at first, and with each "Earlier"
     private static let few = 40
@@ -73,19 +68,23 @@ struct ChatPane: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("earlier")
                 }
-                ForEach(app.preferences.showsSteps ? Array(shown) : shown.filter(\.staysWithoutSteps)) { block in
-                    BlockView(block: block)
+                ForEach(ChatBlock.rows(of: session.chat, from: shown.startIndex, steps: app.preferences.showsSteps, today: today)) { row in
+                    RowView(row: row)
                         // What is already there is not drawn again
                         .equatable()
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !session.writing.isEmpty {
-                    MarkdownView(blocks: session.writing)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id(Self.writingID)
-                        .accessibilityIdentifier(Self.writingID)
-                        .accessibilityAddTraits(.updatesFrequently)
-                        .transition(.opacity)
+                    VStack(alignment: .leading, spacing: MessageStart.gap) {
+                        // The time comes with the whole message; its place is there already
+                        if session.chat.last?.isLastOfMessage != false { MessageStart(start: nil) }
+                        MarkdownView(blocks: session.writing)
+                            .accessibilityIdentifier(Self.writingID)
+                            .accessibilityAddTraits(.updatesFrequently)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(Self.writingID)
+                    .transition(.opacity)
                 }
             }
             .scrollTargetLayout()
@@ -94,17 +93,22 @@ struct ChatPane: View {
             .frame(maxWidth: .infinity)
             .dynamicTypeSize(chatType)
             .padding(.horizontal, 20)
+            .modifier(EndWatch(bar: bar) { inSight in
+                endInSight = inSight
+                // The end came into sight without a finger: more room, or less text
+                if away, !moving, settled, inSight { atEnd() }
+            })
         }
         // Margins, not padding: scrolling to the last block keeps them
-        .contentMargins(.vertical, Extent.margin, for: .scrollContent)
+        .contentMargins(.vertical, Self.margin, for: .scrollContent)
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(away || moving ? nil : .bottom, for: .sizeChanges)
         .scrollPosition($position, anchor: .bottom)
         // Let the bottom anchor follow the keyboard. Its frame and safe-area inset can
         // finish separately. Only a change in the transcript or bar itself needs a request.
-        .onScrollGeometryChange(for: Extent.self) { Extent($0) } action: { old, new in
-            if old.height != new.height { followEnd() }
-            if away, !moving, settled, new.endInSight { atEnd() }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in followEnd() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            today = Calendar.current.startOfDay(for: .now)
         }
         .onAppear {
             if app.preferences.opensAtEnd { atEnd() } else { toPlace() }
@@ -119,6 +123,7 @@ struct ChatPane: View {
         .ground(theme.page)
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("chat")
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in MotionMeter.chatWidthChanged() }
         .overlay {
             if session.chat.isEmpty {
                 if session.chatLoaded {
@@ -142,7 +147,7 @@ struct ChatPane: View {
             }
         }
         .animation(.smooth, value: away)
-        .onScrollPhaseChange { _, new, context in
+        .onScrollPhaseChange { _, new in
             // Only what fingers and the pointer did, not the chat's own scrolling
             if new == .interacting {
                 moving = true
@@ -150,7 +155,7 @@ struct ChatPane: View {
             }
             guard new == .idle, moving else { return }
             moving = false
-            if Extent(context.geometry).endInSight {
+            if endInSight {
                 atEnd()
             } else {
                 window.scrolledUp.insert(session.id)
@@ -177,7 +182,9 @@ struct ChatPane: View {
             .animation(.smooth, value: session.outgoing)
             .animation(.smooth, value: session.attachments.map(\.id))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in followEnd() }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bar.top = $0 }
         }
+        .modifier(ChatColumn(session: session.id, writing: $writing))
         // Only with a real keyboard: the screen's own would cover half of the chat
         .task {
             // It is found a moment after the app has started
@@ -209,11 +216,83 @@ struct ChatPane: View {
     }
 }
 
-private struct BlockView: View, Equatable {
+/// Says when the end of the chat comes over the bar's edge or goes behind it, not each point of a scroll
+private struct EndWatch: ViewModifier {
+    let bar: ChatPane.BarEdge
+    let changed: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        let edge = bar.top + 30
+        content.onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY <= edge } action: { changed($0) }
+    }
+}
+
+private struct RowView: View, Equatable {
+    let row: ChatRow
+
+    nonisolated static func == (one: RowView, other: RowView) -> Bool { one.row == other.row }
+
+    var body: some View {
+        if let start = row.start {
+            VStack(alignment: .leading, spacing: MessageStart.gap) {
+                MessageStart(start: start)
+                BlockView(block: row.block)
+            }
+        } else {
+            BlockView(block: row.block)
+        }
+    }
+}
+
+/// Room over a message, and in it when it was written: hour and minute, and the day where that changes
+private struct MessageStart: View {
+    /// `nil` over an answer that is still being written
+    let start: ChatRow.Start?
+    @Environment(\.roomy) private var roomy
+
+    static let gap: CGFloat = 6
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if let day = start?.day {
+                Text(name(of: day))
+                    .fontWeight(.medium)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("day")
+            }
+            if let start, let time = start.time {
+                let words = time.formatted(date: .omitted, time: .shortened)
+                Text(words)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: start.mine ? .trailing : .leading)
+                    .accessibilityLabel(start.mine ? "You, \(words)" : "Claude, \(words)")
+                    .accessibilityIdentifier("time")
+            } else if start == nil {
+                Text(verbatim: " ").accessibilityHidden(true)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        // With the room between any two blocks: twice as much between two messages
+        .padding(.top, roomy ? 26 : 18)
+    }
+
+    private func name(of day: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) || calendar.isDateInYesterday(day) {
+            let format = DateFormatter()
+            (format.dateStyle, format.timeStyle, format.doesRelativeDateFormatting) = (.medium, .none, true)
+            return format.string(from: day)
+        }
+        let format = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return day.formatted(calendar.isDate(day, equalTo: .now, toGranularity: .year) ? format : format.year())
+    }
+}
+
+private struct BlockView: View {
     @Environment(\.theme) private var theme
     let block: ChatBlock
-
-    nonisolated static func == (one: BlockView, other: BlockView) -> Bool { one.block == other.block }
 
     var body: some View {
         switch block {
@@ -394,9 +473,9 @@ private struct OutgoingList: View {
     private func status(of state: Outgoing.State) -> Text {
         switch state {
         case .queued where session.hostState != .online: Text("Goes out when the host is connected again")
-        case .queued: Text(session.asking == .nothing ? "Goes out when Claude is done" : "Goes out after the answer")
+        case .queued: Text(session.asking == .nothing ? "Goes out when Claude's message box is free" : "Goes out after the answer")
         case .sending: Text("Sending…")
-        case .sent: Text("Sent, not read yet")
+        case .sent: Text(session.row.state == .running ? "Sent, Claude reads it after this step" : "Sent, not read yet")
         case let .failed(why): Text(why)
         }
     }
@@ -452,7 +531,7 @@ private struct MessageBox: View {
 
     private var hint: String {
         if session.asking != .nothing { "Answer above, or write what comes next" }
-        else if session.row.state == .running { "Queue for after this turn" }
+        else if session.row.state == .running { "Message to Claude while it works" }
         else { "Message to Claude" }
     }
 }

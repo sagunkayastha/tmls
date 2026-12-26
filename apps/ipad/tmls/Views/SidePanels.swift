@@ -1,6 +1,57 @@
+import Combine
 import SwiftUI
 
 enum SidePanel { case list, files }
+
+extension EnvironmentValues {
+    /// The transcript and terminal grid need only the width at rest.
+    @Entry var sessionColumnWidth: CGFloat? = nil
+}
+
+struct ChatColumn: ViewModifier {
+    @Environment(\.sessionColumnWidth) private var width
+    @Environment(WindowModel.self) private var window
+    let session: SessionID
+    let writing: FocusState<Bool>.Binding
+    private enum Keys { case absent, visible, editing }
+    @State private var keys = Keys.absent
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: width)
+            .transaction(value: width) { $0.animation = nil }
+            // Accept even a narrower proposal. Centre the fixed transcript in the live column.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .geometryGroup()
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { frame($0) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { frame($0) }
+            .onChange(of: writing.wrappedValue) { _, focused in
+                // The first frame can arrive before SwiftUI publishes focus.
+                if focused && keys == .visible { keys = .editing }
+            }
+            .onDisappear {
+                keys = .absent
+                if window.compactKeyboardFor == session { window.compactKeyboardFor = nil }
+            }
+    }
+
+    // The simulator reports 428 -> 81 without a hide notification. Focus may have
+    // left by the second frame. Remember the full keys, including across repeated frames.
+    private func frame(_ note: Notification) {
+        guard window.open == session, let screen = note.object as? UIScreen,
+              let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let height = screen.bounds.intersection(end).height
+        if height > 100 {
+            keys = writing.wrappedValue ? .editing : .visible
+            if window.compactKeyboardFor != nil { window.compactKeyboardFor = nil }
+        } else if height > 0 && keys == .editing {
+            if window.compactKeyboardFor != session { window.compactKeyboardFor = session }
+        } else if note.name == UIResponder.keyboardDidChangeFrameNotification {
+            keys = .absent
+            if window.compactKeyboardFor != nil { window.compactKeyboardFor = nil }
+        }
+    }
+}
 
 /// The session list on the left and the files on the right of whatever is open: columns of their own
 /// where there is room, else over it. Both follow the finger from anywhere: Apple's own sidebar and
@@ -9,10 +60,11 @@ struct SidePanels<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(AppModel.self) private var app
     @Environment(WindowModel.self) private var window
+    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var size = CGSize(width: 1000, height: 700)
-    /// The panel under the finger, and how far the finger has gone
-    @State private var moved: (panel: SidePanel, by: CGFloat)?
+    /// Keep only the visible distance. A finger can travel well beyond either stop.
+    @State private var moved: (panel: SidePanel, visible: CGFloat)?
     /// The files are not looked at before they are wanted
     @State private var filesUsed = false
 
@@ -26,17 +78,23 @@ struct SidePanels<Content: View>: View {
         let fileWidth = width(.files)
         // Full screen covers the chat, keeping its normal column ready underneath.
         let filePart = files / max(1, fileWidth)
+        let leading = columns ? list : 0
+        let trailing = columns ? columnOfFiles * filePart : 0
         content
+            .environment(\.sessionColumnWidth, columns ? settledWidth : nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The centre moves half as far as the edge, including while the finger is down.
-            .padding(.leading, columns ? list : 0)
-            .padding(.trailing, columns ? columnOfFiles * filePart : 0)
+            // Every page and its navigation bar share the same two moving edges.
+            .padding(.leading, leading)
+            .padding(.trailing, trailing)
+            // Apply above NavigationStack so the scroll view and its safeAreaBar
+            // get the same bottom edge. Keep the container's home-indicator inset.
+            .ignoresSafeArea(window.compactKeyboardFor == nil ? [] : .keyboard, edges: .bottom)
+            .background { theme.page.colour.ignoresSafeArea() }
             .accessibilityHidden(columns ? window.showsFiles && window.filesFill : window.showsList || window.showsFiles)
             .overlay { dim(columns ? 0 : list / max(1, width(.list))) { window.showsList = false } }
             .overlay(alignment: .leading) {
-                NavigationStack { SessionList() }
-                    .frame(width: width(.list))
-                    .modifier(PanelEdge(shadow: !columns))
+                ListColumn(width: width(.list), shadow: !columns)
+                    .equatable()
                     .offset(x: -hidden(.list, shown: list))
                     .accessibilityHidden(!window.showsList || window.filesFill)
                     .accessibilityAction(.escape) { window.showsList = false }
@@ -45,10 +103,11 @@ struct SidePanels<Content: View>: View {
             .overlay { dim(columns ? 0 : filePart) { window.closeFiles() } }
             .overlay(alignment: .trailing) {
                 // A first button tap inserts the panel in the same animation as the inset.
-                if (filesUsed && !FilesAway.shared.away) || window.showsFiles {
+                if filesUsed || window.showsFiles {
                     FilesPanel()
                         .frame(width: fileWidth)
                         .modifier(PanelEdge(shadow: !columns))
+                        .geometryGroup()
                         .offset(x: hidden(.files, shown: files))
                         .accessibilityHidden(!window.showsFiles || (window.showsList && !columns))
                         .accessibilityAction(.escape) { window.closeFiles() }
@@ -62,7 +121,7 @@ struct SidePanels<Content: View>: View {
                 // With the keyboard's part: it does not turn the iPad
                 Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }.ignoresSafeArea()
             }
-            .gesture(SidePan(may: panel, moved: { moved = ($0, $1) }, ended: settle))
+            .gesture(SidePan(may: panel, moved: move, ended: settle))
             .onChange(of: columns, initial: true) { _, columns in window.columns = columns }
             .onChange(of: three, initial: true) { _, fits in
                 window.fitsBoth = fits
@@ -82,9 +141,21 @@ struct SidePanels<Content: View>: View {
     private var columns: Bool { size.width > size.height && size.width >= 900 }
     /// Room for the chat between both
     private var three: Bool { columns && size.width >= width(.list) + Self.leastChat + Self.leastFiles }
-    private var columnOfFiles: CGFloat {
+    private var settledWidth: CGFloat {
+        let left = window.showsList ? width(.list) : 0
+        let right = window.showsFiles ? filesBeside(left) : 0
+        return max(1, size.width - left - right)
+    }
+
+    private func filesBeside(_ left: CGFloat) -> CGFloat {
         let alone = min(620, size.width * 0.46)
-        return three ? min(alone, size.width - shown(.list) - Self.leastChat) : alone
+        return three ? min(alone, size.width - left - Self.leastChat) : alone
+    }
+
+    private var columnOfFiles: CGFloat {
+        // Keep the navigation path and loaded file, but don't lay out a hidden file
+        // at every intermediate width of a three-column sidebar drag.
+        filesBeside(window.showsFiles || moved?.panel == .files ? shown(.list) : 0)
     }
 
     /// Only overlays have a shadow to move off screen.
@@ -106,12 +177,25 @@ struct SidePanels<Content: View>: View {
 
     /// How much of the panel is in sight
     private func shown(_ panel: SidePanel) -> CGFloat {
-        shown(panel, by: moved?.panel == panel ? (moved?.by ?? 0) : 0)
+        if let moved, moved.panel == panel { return min(moved.visible, width(panel)) }
+        return isOpen(panel) ? width(panel) : 0
     }
 
     private func shown(_ panel: SidePanel, by: CGFloat) -> CGFloat {
-        let rest = isOpen(panel) ? width(panel) : 0
-        return min(max(rest + (panel == .list ? by : -by), 0), width(panel))
+        let total = width(panel)
+        let rest = isOpen(panel) ? total : 0
+        return min(max(rest + (panel == .list ? by : -by), 0), total)
+    }
+
+    private func move(_ panel: SidePanel, by: CGFloat) {
+        // Always use absolute pan translation, so a reversal catches the edge exactly.
+        let visible = shown(panel, by: by)
+        let changed = moved?.panel != panel || moved?.visible != visible
+        MotionMeter.panSample(changed: changed)
+        guard changed else { return }
+        var transaction = Transaction()
+        transaction.isContinuous = true
+        withTransaction(transaction) { moved = (panel, visible) }
     }
 
     /// What a slide that starts at `start` moves, if anything
@@ -133,10 +217,12 @@ struct SidePanels<Content: View>: View {
     }
 
     private func settle(_ panel: SidePanel, by: CGFloat, speed: CGFloat) {
+        MotionMeter.panEnded(panel)
         let direction: CGFloat = panel == .list ? 1 : -1
         let opens = shown(panel, by: by) + direction * speed * 0.2 > width(panel) / 2
         withAnimation(calm ? nil : .smooth(duration: 0.3)) {
             moved = nil
+            guard opens != isOpen(panel) else { return }
             if panel == .list { window.showsList = opens } else { if opens { window.showsFiles = true } else { window.closeFiles() } }
         }
     }
@@ -151,6 +237,20 @@ struct SidePanels<Content: View>: View {
                 .onTapGesture { withAnimation(.snappy(duration: 0.3)) { close() } }
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// Changes inside SessionList still update its rows. Its stack does not need a
+/// new root for every change of the offset outside this view.
+private struct ListColumn: View, Equatable {
+    let width: CGFloat
+    let shadow: Bool
+
+    var body: some View {
+        NavigationStack { SessionList() }
+            .frame(width: width)
+            .modifier(PanelEdge(shadow: shadow))
+            .geometryGroup()
     }
 }
 

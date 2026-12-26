@@ -1,11 +1,5 @@
 import SwiftUI
 
-/// EXPERIMENT, only on a branch that is thrown away: takes the hidden files panel out of the window
-@MainActor @Observable final class FilesAway {
-    static let shared = FilesAway()
-    var away = false
-}
-
 /// When each frame came and how long the main thread worked for it. Asleep unless the app was
 /// started with TMLS_MEASURE, which only a computer with developer rights on the iPad can do: a
 /// folder in the simulator, anything on an iPad, which writes `tmp/motion.tsv` every few seconds.
@@ -18,9 +12,36 @@ import SwiftUI
 @MainActor final class MotionMeter: NSObject {
     private static var one: MotionMeter?
 
+    // Count recognizer callbacks and actual SwiftUI writes without formatting a line per sample.
+    private var panStart = 0.0
+    private var samples = 0
+    private var updates = 0
+
+    static func panSample(changed: Bool) {
+        guard let meter = one else { return }
+        if meter.samples == 0 { meter.panStart = meter.clock }
+        meter.samples += 1
+        if changed { meter.updates += 1 }
+    }
+
+    static func panEnded(_ panel: SidePanel) {
+        guard let meter = one, meter.samples > 0 else { return }
+        let name = panel == .list ? "list" : "files"
+        let time = String(format: "event\t%.2f\tpan \(name) %.2f", meter.clock, meter.panStart)
+        meter.lines.append(time + " \(meter.samples) \(meter.updates)")
+        meter.samples = 0
+        meter.updates = 0
+    }
+
     static func scrolling() {
         guard let meter = one else { return }
         meter.lines.append(String(format: "event\t%.2f\tchat scroll", meter.clock))
+    }
+
+    /// Count changes to the actual scroll view's width independently of the panel offset.
+    static func chatWidthChanged() {
+        guard let meter = one else { return }
+        meter.lines.append(String(format: "event\t%.2f\tchat width", meter.clock))
     }
 
     static func start(_ window: WindowModel) {
@@ -48,6 +69,15 @@ import SwiftUI
         // As fast as the screen can
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidChangeFrameNotification,
+                                               object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let screen = note.object as? UIScreen,
+                      let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                let height = screen.bounds.intersection(end).height
+                self.lines.append(String(format: "event\t%.2f\tkeyboard frame %.0f", self.clock, Double(height)))
+            }
+        }
         for (name, word) in [(UIResponder.keyboardWillShowNotification, "shown"), (UIResponder.keyboardWillHideNotification, "hidden")] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.keyboard = word }
@@ -63,6 +93,7 @@ import SwiftUI
         let asks = window.app.session(window.open).map { $0.asking != .nothing } ?? false
         for (what, now) in [("list", window.showsList ? "opens" : "closes"), ("files", window.showsFiles ? "opens" : "closes"),
                             ("width", window.filesFill ? "full" : "normal"),
+                            ("keyboard inset", window.compactKeyboardFor == nil ? "system" : "compact ignored"),
                             ("page", window.open == nil ? "overview" : "chat"), ("file", window.stops.isEmpty ? "closes" : "opens"),
                             ("card", asks ? "comes" : "goes"), ("keyboard", keyboard)] where last[what] != now {
             if last[what] != nil { lines.append(String(format: "event\t%.2f\t", clock) + "\(what) \(now)") }
@@ -91,22 +122,6 @@ import SwiftUI
             phase = now
             lines.append(String(format: "phase\t%.2f\t", clock) + phase)
             if phase.hasPrefix("move") { await moves() }
-            if phase.hasPrefix("away") { FilesAway.shared.away = true }
-            if phase.hasPrefix("there") { FilesAway.shared.away = false }
-            if phase.hasPrefix("use") {
-                withAnimation(.snappy(duration: 0.3)) { if phase.hasSuffix("plan") { window.openFile("plan.md") } else { window.showsFiles = true } }
-                try? await Task.sleep(for: .seconds(3))
-                withAnimation(.snappy(duration: 0.3)) { window.closeFiles() }
-                try? await Task.sleep(for: .seconds(2))
-                window.stops = []
-            }
-            if phase.hasPrefix("visit") {
-                let chat = window.open
-                withAnimation(.smooth) { window.showOverview() }
-                try? await Task.sleep(for: .seconds(3))
-                withAnimation(.smooth) { window.open = chat }
-                try? await Task.sleep(for: .seconds(3))
-            }
             if phase.hasPrefix("film button") { await list(3, rest: 700) }
             if phase.hasPrefix("film box") { await box() }
             write()

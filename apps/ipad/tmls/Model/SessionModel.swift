@@ -6,7 +6,7 @@ struct SessionID: Codable, Hashable {
     let name: String
 }
 
-/// A message on its way: written while Claude works or asks, or sent and not yet in the chat.
+/// A message on its way: written while Claude asks or the host is away, or sent and not yet in the chat.
 struct Outgoing: Identifiable, Equatable {
     enum State: Equatable { case queued, sending, sent, failed(String) }
     /// It waits only because words stand in the box, which the terminal shows
@@ -229,12 +229,12 @@ final class SessionModel: Identifiable {
         return []
     }
 
-    /// Whether a message goes out at once
-    var takesMessages: Bool { hostState == .online && row.state != .running && row.state != .waiting && asking == .nothing }
+    /// Whether a message goes out at once. Also while Claude works: it reads it between two steps.
+    var takesMessages: Bool { hostState == .online && row.state != .waiting && asking == .nothing }
 
     var saveFailed = false
 
-    /// Sends the draft, or queues it while Claude works or asks
+    /// Sends the draft, or queues it while Claude asks
     func submit() {
         guard canSubmit else { return }
         // Claude opens a file by its path
@@ -323,12 +323,14 @@ final class SessionModel: Identifiable {
             do {
                 try await link.send(name: row.name, pane: row.pane, text: text)
                 set(message, .sent)
+                // The next one does not need another list
+                sendQueued()
                 _ = await readChat()
             } catch ActError.Asks, ActError.NotConnected {
                 // Neither of them typed anything
                 set(message, .queued)
-            } catch ActError.NoMessageBox where outgoing.contains(where: { $0.id == message && $0.chat == nil }) {
-                // A new session's first message: Claude still starts
+            } catch ActError.NoMessageBox where row.state == .running || outgoing.contains(where: { $0.id == message && $0.chat == nil }) {
+                // Claude works behind a page of its own, or still starts and this is the first message
                 set(message, .queued)
             } catch {
                 fail(message, (error as? ActError)?.words ?? error.localizedDescription)
@@ -358,7 +360,7 @@ final class SessionModel: Identifiable {
 
     private func fail(_ message: Outgoing.ID, _ why: String) { set(message, .failed(why)) }
 
-    /// One queued message for each list that shows Claude free
+    /// One queued message at a time: with each list, and after each one that went out
     private func sendQueued() {
         guard takesMessages, !outgoing.contains(where: { $0.state == .sending }),
               let next = outgoing.first(where: { $0.state == .queued }) else { return }
@@ -500,14 +502,29 @@ actor ChatPreparer {
 enum ChatBlock: Identifiable, Equatable, Sendable {
     /// What the user wrote, or a note
     case item(ChatItem)
-    case reply(id: String, [MarkdownBlock])
+    case reply(ChatItem, [MarkdownBlock])
     case tools([ChatItem])
 
     var id: String {
         switch self {
-        case let .item(item): item.id
-        case let .reply(id, _): id
+        case let .item(item), let .reply(item, _): item.id
         case let .tools(items): items[0].id
+        }
+    }
+
+    private var first: ChatItem {
+        switch self {
+        case let .item(item), let .reply(item, _): item
+        case let .tools(items): items[0]
+        }
+    }
+
+    /// After it Claude writes a new message, not more of the same one
+    var isLastOfMessage: Bool {
+        switch self {
+        case let .item(item): item.kind != .tool
+        case let .reply(item, _): item.ends
+        case let .tools(items): items.last?.ends == true
         }
     }
 
@@ -521,6 +538,11 @@ enum ChatBlock: Identifiable, Equatable, Sendable {
         var tools: [ChatItem] = []
         for item in items {
             if item.kind == .tool {
+                // The steps of two answers in a row are not one line
+                if item.begins, !tools.isEmpty {
+                    blocks.append(.tools(tools))
+                    tools = []
+                }
                 tools.append(item)
                 continue
             }
@@ -529,7 +551,7 @@ enum ChatBlock: Identifiable, Equatable, Sendable {
                 tools = []
             }
             if item.kind == .reply {
-                blocks.append(.reply(id: item.id, reply(item)))
+                blocks.append(.reply(item, reply(item)))
             } else {
                 blocks.append(.item(item))
             }
@@ -537,6 +559,44 @@ enum ChatBlock: Identifiable, Equatable, Sendable {
         if !tools.isEmpty { blocks.append(.tools(tools)) }
         return blocks
     }
+
+    /// The blocks from `start` on that are shown, each with what stands over it
+    static func rows(of blocks: [ChatBlock], from start: Int, steps: Bool, today: Date) -> [ChatRow] {
+        var rows: [ChatRow] = []
+        var begun: ChatItem?
+        var day: Date?
+        for (at, block) in blocks.enumerated() {
+            if block.first.begins { begun = block.first }
+            guard steps || block.staysWithoutSteps else { continue }
+            var row = ChatRow(block: block)
+            if let item = begun {
+                // An answer that starts with a hidden step has its time over its first words
+                let time = item.at.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+                let new = time.map { time in !Calendar.current.isDate(time, inSameDayAs: day ?? today) } ?? false
+                row.start = ChatRow.Start(mine: item.kind == .user, time: time, day: new ? time : nil, today: new ? today : nil)
+                (day, begun) = (time ?? day, nil)
+            }
+            if at >= start { rows.append(row) }
+        }
+        return rows
+    }
+}
+
+/// A block in the chat, and over the first one of a message when that was written
+struct ChatRow: Identifiable, Equatable, Sendable {
+    struct Start: Equatable, Sendable {
+        let mine: Bool
+        /// By the record; `nil` when it does not say
+        let time: Date?
+        /// Only where the day is another one than that of the message before
+        let day: Date?
+        /// "Yesterday" is not that for ever
+        let today: Date?
+    }
+
+    let block: ChatBlock
+    var start: Start?
+    var id: String { block.id }
 }
 
 extension ChatItem {

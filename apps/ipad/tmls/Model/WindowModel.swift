@@ -60,6 +60,8 @@ final class WindowModel {
     /// The panels stand beside the chat, not over it
     @ObservationIgnored var columns = false
     @ObservationIgnored var fitsBoth = false
+    /// Hide Keyboard can leave a compact keyboard inset on the current chat.
+    var compactKeyboardFor: SessionID?
     var showsFiles = false {
         didSet { if showsFiles && !fitsBoth && showsList { showsList = false } }
     }
@@ -104,6 +106,7 @@ final class WindowModel {
     func show(_ pane: Pane, of session: SessionModel) { panes[session.id] = pane }
 
     private func opened() {
+        compactKeyboardFor = nil
         app.setFront(open)
         // The files are the session's
         stops = []

@@ -40,6 +40,12 @@ pub struct ChatItem {
     pub failed: bool,
     /// What Claude asks the user with this tool; empty for every other one
     pub questions: Vec<Question>,
+    /// When the line was written, by the record itself: milliseconds since 1970
+    pub at: Option<i64>,
+    /// A new message starts here. An answer is one message, with its steps, until Claude's turn is over.
+    pub begins: bool,
+    /// Claude's turn is over with this
+    pub ends: bool,
 }
 
 /// One question with choices, whole
@@ -91,6 +97,12 @@ pub(crate) struct Conversation {
     known: HashSet<String>,
     /// Tools without a result yet, by Claude's id for the use: their item's id
     running: HashMap<String, String>,
+    /// The time of the line that is read
+    at: Option<i64>,
+    /// Claude's turn is not over: what comes next belongs to the same answer
+    open: bool,
+    /// Claude's message that ended the last turn. It can have several lines, all of the same answer.
+    last: Option<String>,
     /// Lines came by [`Conversation::hear`] that nobody has asked for yet
     pub news: bool,
 }
@@ -156,7 +168,11 @@ impl Conversation {
         }
         self.items.push(ChatItem {
             id, kind, text, subject: String::new(), detail: String::new(), output: None, failed: false, questions: Vec::new(),
+            at: self.at, begins: kind == ChatKind::User, ends: false,
         });
+        if matches!(kind, ChatKind::User | ChatKind::Note) {
+            (self.open, self.last) = (false, None);
+        }
         Some(())
     }
 
@@ -169,15 +185,38 @@ impl Conversation {
         if is("isSidechain") || is("isMeta") {
             return None;
         }
+        self.at = entry["timestamp"].as_str().and_then(moment);
         let content = &entry["message"]["content"];
         match entry["type"].as_str()? {
             "user" if is("isCompactSummary") => {
                 self.add(id.into(), ChatKind::Note, "The conversation up to here was summarised".into())
             }
             "user" => self.add_user(id, content),
+            // Written while Claude worked: it has read it between two steps
+            "attachment" => {
+                let queued = &entry["attachment"];
+                let from = queued["origin"]["kind"].as_str().unwrap_or("human");
+                let typed = queued["type"] == "queued_command" && queued["commandMode"] == "prompt" && from == "human";
+                if typed && queued["isMeta"] != true { self.add_user(id, &queued["prompt"]) } else { None }
+            }
             "assistant" => {
                 let kind = if is("isApiErrorMessage") { ChatKind::Note } else { ChatKind::Reply };
-                self.add_claude(id, content, kind)
+                let message = entry["message"]["id"].as_str().map(str::to_string);
+                let begins = kind == ChatKind::Reply && !self.open && (message.is_none() || message != self.last);
+                let before = self.items.len();
+                let changed = self.add_claude(id, content, kind);
+                let over = entry["message"]["stop_reason"].as_str().is_some_and(|reason| reason != "tool_use");
+                if kind == ChatKind::Reply && self.items.len() > before {
+                    self.items[before].begins = begins;
+                    self.open = true;
+                    if let Some(item) = self.items.last_mut() {
+                        item.ends = over;
+                    }
+                }
+                if over {
+                    (self.open, self.last) = (false, message);
+                }
+                changed
             }
             _ => None,
         }
@@ -258,6 +297,25 @@ impl Conversation {
         item.failed = block["is_error"].as_bool() == Some(true);
         Some(())
     }
+}
+
+/// `2026-05-04T09:30:00.250Z` in milliseconds since 1970
+fn moment(text: &str) -> Option<i64> {
+    let (day, time) = text.strip_suffix('Z')?.split_once('T')?;
+    let mut parts = day.splitn(3, '-').map(|n| n.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    let mut parts = time.splitn(3, ':');
+    let (hour, minute) = (parts.next()?.parse::<i64>().ok()?, parts.next()?.parse::<i64>().ok()?);
+    let seconds = parts.next()?.parse::<f64>().ok()?;
+    let sound = (1970..10_000).contains(&year) && (1..=12).contains(&month) && (1..=31).contains(&day)
+        && (0..24).contains(&hour) && (0..60).contains(&minute) && (0.0..61.0).contains(&seconds);
+    if !sound {
+        return None;
+    }
+    // Years that begin in March have the leap day at their end
+    let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+    let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 1 - 719_468;
+    Some(((days * 24 + hour) * 60 + minute) * 60_000 + (seconds * 1000.0) as i64)
 }
 
 /// None when a part is missing: half a question would mislead
@@ -356,6 +414,65 @@ mod tests {
 
     fn brief(items: &[ChatItem]) -> Vec<(ChatKind, &str)> {
         items.iter().map(|item| (item.kind, item.text.as_str())).collect()
+    }
+
+    #[test]
+    fn an_answer_is_one_message_until_the_turn_is_over() {
+        let user = |id: &str, text: &str| format!(r#"{{"type":"user","uuid":"{id}","timestamp":"2026-03-01T00:00:01.500Z","message":{{"content":"{text}"}}}}"#);
+        let claude = |id: &str, message: &str, block: &str, stop: &str| {
+            format!(r#"{{"type":"assistant","uuid":"{id}","timestamp":"2026-03-01T09:30:00.000Z","message":{{"id":"{message}","stop_reason":"{stop}","content":[{block}]}}}}"#)
+        };
+        let text = r#"{"type":"text","text":"x"}"#;
+        let think = r#"{"type":"thinking","thinking":"hm"}"#;
+        let tool = r#"{"type":"tool_use","id":"t","name":"Bash","input":{}}"#;
+        let lines = [
+            user("u", "Water the plants"),
+            // One answer: words, a step, a thought that already says it is the end, two texts
+            claude("a", "m1", text, "tool_use"),
+            claude("b", "m1", tool, "tool_use"),
+            claude("c", "m2", think, "end_turn"),
+            claude("d", "m2", text, "end_turn"),
+            claude("e", "m2", text, "end_turn"),
+            // Two more, and nobody wrote in between
+            claude("f", "m3", text, "end_turn"),
+            claude("g", "m4", tool, "tool_use"),
+            claude("h", "m5", text, "end_turn"),
+            user("v", "Thanks"),
+            claude("i", "m6", text, "end_turn"),
+        ];
+        let items = read(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+        let of = |which: fn(&ChatItem) -> bool| items.iter().filter(|i| which(i)).map(|i| &i.id[..1]).collect::<String>();
+        assert_eq!(of(|_| true), "uabdefghvi");
+        assert_eq!(of(|i| i.begins), "uafgvi");
+        assert_eq!(of(|i| i.ends), "defhi");
+        assert_eq!((items[0].at, items[1].at), (Some(1_772_323_201_500), Some(1_772_357_400_000)));
+    }
+
+    #[test]
+    fn shows_what_the_user_wrote_while_claude_worked() {
+        let queued = |id: &str, fields: &str| format!(r#"{{"type":"attachment","uuid":"{id}","timestamp":"2026-03-01T00:00:02Z","attachment":{{"type":"queued_command","prompt":"Also the pots","commandMode":{fields}}}}}"#);
+        let step = r#"{"type":"assistant","uuid":"a","message":{"id":"m1","stop_reason":"tool_use","content":[{"type":"text","text":"x"}]}}"#;
+        let more = r#"{"type":"assistant","uuid":"b","message":{"id":"m2","stop_reason":"end_turn","content":[{"type":"text","text":"y"}]}}"#;
+        let lines = [
+            step.to_string(),
+            queued("n", r#""task-notification","origin":{"kind":"task-notification"}"#),
+            queued("p", r#""prompt","isMeta":true,"origin":{"kind":"peer"}"#),
+            queued("u", r#""prompt","origin":{"kind":"human"}"#),
+            more.to_string(),
+        ];
+        let items = read(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+        let seen: Vec<_> = items.iter().map(|i| (&i.id[..1], i.kind, i.begins)).collect();
+        assert_eq!(seen, [("a", ChatKind::Reply, true), ("u", ChatKind::User, true), ("b", ChatKind::Reply, true)]);
+        assert_eq!((items[1].text.as_str(), items[1].at), ("Also the pots", Some(1_772_323_202_000)));
+    }
+
+    #[test]
+    fn reads_the_time_of_a_line() {
+        assert_eq!(moment("2024-02-29T00:00:00Z"), Some(1_709_164_800_000));
+        assert_eq!(moment("1970-01-01T00:00:00.000Z"), Some(0));
+        for wrong in ["", "yesterday", "2026-13-01T00:00:00Z", "2026-03-01T00:00:00", "2026-03-01T25:00:00Z", "2026-03-01", "Z", "TZ"] {
+            assert_eq!(moment(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

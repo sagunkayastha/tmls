@@ -162,6 +162,28 @@ fn sends_a_message_and_follows_the_chat() {
     assert!(!log.contains("127.0.0.1") && !log.contains("notes") && !log.contains("KEY"), "{log}");
 }
 
+#[test]
+fn a_message_goes_out_while_claude_works_but_never_answers_a_question() {
+    let host = Host::new();
+    host.claude("index", "work");
+    let (link, app) = start(&host);
+    let row = app.row("index", SessionState::Running);
+    let chat = link.chat(row.chat.clone().unwrap());
+    let mut items = now(chat.refresh()).unwrap().unwrap();
+    assert_eq!(now(link.send("index".into(), row.pane.clone(), "Also the\ndrawings".into())), Ok(()));
+    eventually("the message in the chat", || {
+        items = now(chat.refresh()).unwrap().unwrap_or(std::mem::take(&mut items));
+        items.iter().any(|item| item.kind == ChatKind::User && item.text == "Also the\ndrawings")
+    });
+    assert_eq!(app.row("index", SessionState::Running).name, "index");
+
+    // A question comes up between the words and the Enter: the Enter would say yes to it
+    let sent = now(link.send("index".into(), row.pane.clone(), "Ask me".into()));
+    assert_eq!(sent, Err(ActError::Draft { held: "Ask me".into() }));
+    assert!(host.screen("index").contains("Do you want to proceed?"), "{}", host.screen("index"));
+    assert_eq!(now(link.send("index".into(), row.pane.clone(), "More".into())), Err(ActError::Asks));
+}
+
 /// How long [`mobile_core::Chat::changed`] waits, if it ends within `limit`
 fn waits(chat: &Arc<mobile_core::Chat>, limit: Duration) -> Option<Duration> {
     let (chat, start) = (chat.clone(), std::time::Instant::now());

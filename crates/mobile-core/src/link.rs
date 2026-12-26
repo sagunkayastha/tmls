@@ -523,6 +523,7 @@ impl HostLink {
         let connection = self.shared.connection()?;
         let program = self.shared.program(&name);
         let (orders, shared) = (self.orders.clone(), self.shared.clone());
+        let short: String = text.chars().take(60).collect();
         finish(async move {
             let target = tmux::pane_target(&key(&name), pane.as_deref());
             Pane::read(&connection, &program, &target).await?.takes_messages()?;
@@ -530,7 +531,15 @@ impl HostLink {
             match message_box::said(&run(&connection, &there(&program, &script), text.into_bytes(), ACT_LIMIT).await?) {
                 Sent::Yes => {}
                 Sent::Held(held) => return Err(ActError::Draft { held }),
-                Sent::NoBox => return Err(ActError::NoMessageBox),
+                // A question may have come up since the look
+                Sent::NoBox => {
+                    Pane::read(&connection, &program, &target).await?.takes_messages()?;
+                    return Err(ActError::NoMessageBox);
+                }
+                Sent::Unsent => {
+                    shared.ask(&orders);
+                    return Err(ActError::Draft { held: short });
+                }
             }
             shared.ask(&orders);
             Ok(())
