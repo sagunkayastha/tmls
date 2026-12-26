@@ -190,7 +190,6 @@ struct RootView: View {
                 if phase != .inactive { window.sceneChanged(active: phase == .active) }
             }
             .onDisappear { window.close() }
-            .onAppear { MotionMeter.start(window) }
     }
 
     private var change: AnyTransition { calm ? .opacity : .opacity.combined(with: .scale(scale: 0.96)) }

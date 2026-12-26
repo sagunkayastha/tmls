@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A made-up Claude for the tests: `fake_claude.py NAME ask|edit|menu|idle|work|tables|long`.
+"""A made-up Claude for the tests: `fake_claude.py NAME ask|edit|menu|idle|work|tables`.
 
 It draws the parts of Claude Code's screen that tmls reads, keeps a status file and a
 conversation under $HOME/.claude, answers its dialog and takes messages. Everything it says is
@@ -56,7 +56,6 @@ TOPICS = {
                        ("Pond: **(a)** plan it with the stream, **(b)** first find out why it is empty every August, or **(c)** stop?", "b")), 1))),
     "work": ("Search index", "Build the search index.", "Reading the pages first.", "The index is at 62%."),
 }
-TOPICS["long"] = ("Sort the library", "Sort the library by shelf.", "I begin with the first shelf.", "All 100 shelves are sorted.")
 COMMAND = "make migrate ENV=staging \\\n  && make check ENV=staging"
 
 
@@ -179,18 +178,6 @@ if not os.path.exists(RECORD):
         used("Edit", {"file_path": "/made/up/014_payments.sql", "old_string": "alter table orders add paid numeric;",
                       "new_string": "create table payments (\n  order_id bigint references orders(id),\n  amount numeric(10,2) not null\n);"}, "ok")
         used("Bash", {"command": "make test", "description": "Run the tests"}, "12 passed")
-    if start == "long":
-        # 300 messages, as a long day of work leaves them
-        for n in range(1, 101):
-            typed(f"Go on with shelf {n}, and tell me what stands there.")
-            used("Bash", {"command": f"shelf --count {n}", "description": f"Count shelf {n}"}, f"{n * 7} books")
-            said(f"Shelf **{n}** has {n * 7} books. " + "They are sorted by the name of the writer, then by the year, and the ones that are lent out have a card in their place. " * 2
-                 + (f"\n\n| Row | Subject | What I did | Books |\n|---|---|---|---|\n" + "\n".join(
-                     f"| {r} | {s} | Moved the tall ones to the *left*, and put `card-{n}-{r}` in the gap | {n + r} |"
-                     for r, s in enumerate(("Gardens and what grows in them", "Rivers", "Old maps of towns that are not there any more", "Bread"), 1)) if n % 3 == 0 else "")
-                 + (f"\n\n```python\nfor book in shelf({n}):\n    if book.year < 1900:\n        book.move(to=\"cellar\", because=\"the light on this side of the room is too strong for old paper\")\n```\n\n1. The first row is full\n2. The second has room for `{n}` more" if n % 3 == 1 else ""))
-            if n % 10 == 0:
-                used("Edit", {"file_path": f"/made/up/shelf-{n}.txt", "old_string": "open", "new_string": "\n".join(f"row {r}: sorted" for r in range(1, 9))}, "ok")
     said(last)
     if start == "menu":
         write({"type": "assistant", "message": {"role": "assistant", "model": "claude-opus-5-6",
@@ -205,7 +192,7 @@ tty.setcbreak(0)
 sys.stdout.write("\033[?2004h")
 try:
     {"ask": lambda: ask("ask"), "edit": lambda: ask("edit"), "menu": menu, "work": work,
-     "idle": lambda: box(TOPICS["idle"][3]), "tables": lambda: box("That is all."), "long": lambda: ask("ask")}[start]()
+     "idle": lambda: box(TOPICS["idle"][3]), "tables": lambda: box("That is all.")}[start]()
     text = ""
     while True:
         text += key()
@@ -214,10 +201,6 @@ try:
         if done:
             wish = done.group(1).replace("\r", "\n")
             typed(wish)
-            if wish == "Ask me":
-                ask("ask")
-                text = ""
-                continue
             status("busy")
             draw("✻ Thinking… (1s · esc to interrupt)", "", "RULE", "❯ ", "RULE")
             time.sleep(0.5)

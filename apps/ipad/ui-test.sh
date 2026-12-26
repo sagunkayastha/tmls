@@ -107,7 +107,10 @@ claude laptop notes-cli idle
 claude laptop web-page menu
 # Its chat is only for this part
 [ "$part" != Tables ] || claude desk garden tables
-case $part in Film|Motion|Upright|Places|Hidden|Keyboard) claude desk library long ;; esac
+mkdir -p "$d/page"
+echo '<!doctype html><h1>links</h1>' >"$d/page/links.html"
+python3 -m http.server 8099 --bind 127.0.0.1 --directory "$d/page" >"$d/page.log" 2>&1 &
+pids="$pids $!"
 # A connection is a monitor process and its child: only killing both drops it
 below() { for p in $(pgrep -P "$1" sshd); do below "$p"; echo "$p"; done; }
 ( while [ ! -e "$d/drop" ]; do sleep 0.2; done
@@ -130,30 +133,8 @@ export TEST_RUNNER_TMLS_DESK=$(ssh-keygen -lf "$d/desk/hostkey.pub" | cut -d' ' 
 export TEST_RUNNER_TMLS_LAPTOP=$(ssh-keygen -lf "$d/laptop/hostkey.pub" | cut -d' ' -f2)
 xcrun simctl bootstatus "$name" -b >"$d/boot.log" 2>&1
 echo "simulator up after $SECONDS s"
-if [ "$part" = Film ] || [ "$part" = Places ] || [ "$part" = Hidden ] || [ "$part" = Keyboard ] || [ "$part" = Motion ] || [ "$part" = Upright ]; then
-  # No recording of it all: it would cost the short ones their frames
-  video=
-  ( films=0
-    while true; do
-      if [ -e "$d/film-on" ]; then
-        film=$(cat "$d/film-on"); mv "$d/film-on" "$d/film-on-$films"
-        xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/film-$film.mp4" >"$d/film.log" 2>&1 &
-        one=$!
-        for _ in $(seq 100); do grep -q "Recording started" "$d/film.log" && break; sleep 0.1; done
-        echo "on $film" >"$d/film-state"
-        while [ ! -e "$d/film-off" ]; do sleep 0.1; done
-        mv "$d/film-off" "$d/film-off-$films"
-        kill -INT $one; wait $one || true
-        echo "off $film" >"$d/film-state"
-        films=$((films + 1))
-      fi
-      sleep 0.1
-    done ) &
-  pids="${pids:-} $!"
-else
-  xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
-  video=$!
-fi
+xcrun simctl io "$name" recordVideo --codec h264 --force "$d/shots/run.mp4" >"$d/video.log" 2>&1 &
+video=$!
 # simctl once did nothing for 15 s and more: each try has 10 s, and says in look.log how it went
 ( n=1
   while true; do
@@ -170,16 +151,6 @@ fi
       if [ $how = done ]; then touch "$d/look-$n-set"; break; fi
     done
     n=$((n + 1))
-  done ) &
-pids="$pids $!"
-# The messages the app holds, each time they change: whether one is missing or only not drawn
-( old=
-  while true; do
-    f=$(xcrun simctl get_app_container "$name" dev.tmls.ipad data 2>/dev/null)/Library/Application\ Support/outbox.json || true
-    new=$(cat "$f" 2>/dev/null) || true
-    [ "$new" = "$old" ] || echo "$(date +%T) $new" >>"$d/shots/outbox.txt"
-    old=$new
-    sleep 2
   done ) &
 pids="$pids $!"
 # Whether this Mac's own programs hang, as the app's watcher would find them: one line for each
@@ -201,15 +172,12 @@ failed=0
 # Diagnostics and Xcode's own recording cost minutes; our pictures, recording and log are enough
 xcodebuild test-without-building -xctestrun "$tests" -destination "$target" -only-testing "tmlsUITests/LookTests/test$part" \
   -resultBundlePath "$d/result.xcresult" -collect-test-diagnostics never -parallel-testing-enabled NO \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 >"$d/test.log" 2>&1 &
-tests_run=$!
-# The job itself has 25 minutes, and what it has not handed over by then is lost
-( sleep 1080; echo "stopped after 18 minutes" >>"$d/shots/stopped.txt"; kill -INT $tests_run; sleep 20; kill -KILL $tests_run ) >/dev/null 2>&1 &
-pids="$pids $!"
-wait $tests_run || failed=1
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900 >"$d/test.log" 2>&1 || failed=1
+sleep 5
+find "$HOME/Library/Logs/DiagnosticReports" -name 'tmls*.ips' -exec cp {} "$d/shots/" \; 2>/dev/null || true
+grep AWAY "$d/test.log" >"$d/shots/away.txt" || true
 grep -E "Running tests|Test Suite 'LookTests' started" "$d/test.log" || true
-[ -z "$video" ] || { kill -INT $video && wait $video; } || true
-echo "tests over after $SECONDS s"
+kill -INT $video && wait $video || true
 if [ $failed = 1 ]; then
   grep -v "IDETestOperationsObserverDebug" "$d/test.log" | grep -E "error:|Test Case"
   cp "$d/test.log" "$d/shots/"

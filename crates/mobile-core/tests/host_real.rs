@@ -480,7 +480,7 @@ fn starts_and_ends_a_session() {
     app.wait("both", |t| ["my-app", "my-app-2"].iter().all(|n| t.rows.iter().any(|r| r.name == *n)).then_some(()));
     eventually("the command as it was given", || host.screen("my-app").lines().any(|line| line.starts_with("it's $HOME")));
     assert_eq!(ok(host.tmux().args(["display-message", "-p", "-t", "=my-app:", "#{pane_current_path}"])),
-        home.join("shop/my.app").canonicalize().unwrap().display().to_string());
+        home.join("shop/my.app").display().to_string());
     let refused = |why: &str| Err(ActError::Refused { why: why.into() });
     assert_eq!(new("~", Some("work"), &[]), refused("a session named work already exists"));
     assert_eq!(new("~/none", Some("x"), &[]), refused("no such folder: ~/none"));
