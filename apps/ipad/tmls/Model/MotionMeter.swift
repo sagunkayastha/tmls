@@ -12,6 +12,11 @@ import SwiftUI
 @MainActor final class MotionMeter: NSObject {
     private static var one: MotionMeter?
 
+    static func scrolling() {
+        guard let meter = one else { return }
+        meter.lines.append(String(format: "event\t%.2f\tchat scroll", meter.clock))
+    }
+
     static func start(_ window: WindowModel) {
         guard one == nil, let folder = ProcessInfo.processInfo.environment["TMLS_MEASURE"] else { return }
         #if targetEnvironment(simulator)

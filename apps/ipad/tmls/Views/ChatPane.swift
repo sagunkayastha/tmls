@@ -29,16 +29,20 @@ struct ChatPane: View {
     /// A finger moves the chat, or it still runs from that
     @State private var moving = false
 
-    @State private var edges = Edges()
+    @State private var settled = false
 
-    /// Where the chat ends and where the bar under it begins, on the screen. Not observed: they
-    /// change with every step of a scroll.
-    private final class Edges {
-        var end = CGFloat.infinity
-        var bar: CGFloat = 0
-        /// The chat is where it opens: at first it is at its end, whatever comes
-        var settled = false
-        var endInSight: Bool { end <= bar + 30 }
+    /// Compare both edges in one scroll layout, including the bar over the last line.
+    /// Only crossing the threshold needs a callback while the text moves.
+    private struct Extent: Equatable {
+        static let margin: CGFloat = 14
+        let height: CGFloat
+        let endInSight: Bool
+
+        init(_ geometry: ScrollGeometry) {
+            height = geometry.contentSize.height
+            let bottom = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
+            endInSight = height - Self.margin <= bottom + 30
+        }
     }
 
     /// So many blocks are laid out at first, and with each "Earlier"
@@ -90,20 +94,18 @@ struct ChatPane: View {
             .frame(maxWidth: .infinity)
             .dynamicTypeSize(chatType)
             .padding(.horizontal, 20)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end in
-                edges.end = end
-                // The end came into sight without a finger: more room, or less text
-                if away, !moving, edges.settled, edges.endInSight { atEnd() }
-            }
         }
         // Margins, not padding: scrolling to the last block keeps them
-        .contentMargins(.vertical, 14, for: .scrollContent)
+        .contentMargins(.vertical, Extent.margin, for: .scrollContent)
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(away || moving ? nil : .bottom, for: .sizeChanges)
         .scrollPosition($position, anchor: .bottom)
         // Let the bottom anchor follow the keyboard. Its frame and safe-area inset can
         // finish separately. Only a change in the transcript or bar itself needs a request.
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in followEnd() }
+        .onScrollGeometryChange(for: Extent.self) { Extent($0) } action: { old, new in
+            if old.height != new.height { followEnd() }
+            if away, !moving, settled, new.endInSight { atEnd() }
+        }
         .onAppear {
             if app.preferences.opensAtEnd { atEnd() } else { toPlace() }
         }
@@ -112,7 +114,7 @@ struct ChatPane: View {
         .onChange(of: [roomy, app.preferences.showsSteps]) { toPlace() }
         .task {
             try? await Task.sleep(for: .milliseconds(500))
-            edges.settled = true
+            if !Task.isCancelled { settled = true }
         }
         .ground(theme.page)
         .scrollDismissesKeyboard(.interactively)
@@ -140,12 +142,15 @@ struct ChatPane: View {
             }
         }
         .animation(.smooth, value: away)
-        .onScrollPhaseChange { _, new in
+        .onScrollPhaseChange { _, new, context in
             // Only what fingers and the pointer did, not the chat's own scrolling
-            if new == .interacting { moving = true }
+            if new == .interacting {
+                moving = true
+                MotionMeter.scrolling()
+            }
             guard new == .idle, moving else { return }
             moving = false
-            if edges.endInSight {
+            if Extent(context.geometry).endInSight {
                 atEnd()
             } else {
                 window.scrolledUp.insert(session.id)
@@ -172,10 +177,6 @@ struct ChatPane: View {
             .animation(.smooth, value: session.outgoing)
             .animation(.smooth, value: session.attachments.map(\.id))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in followEnd() }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bar in
-                edges.bar = bar
-                if away, !moving, edges.settled, edges.endInSight { atEnd() }
-            }
         }
         // Only with a real keyboard: the screen's own would cover half of the chat
         .task {

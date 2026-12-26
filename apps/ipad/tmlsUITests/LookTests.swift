@@ -680,6 +680,23 @@ final class LookTests: XCTestCase {
             any("closeFiles").tap()
             XCTAssertEqual(any("chat").frame.width, app.frame.width, accuracy: 1)
         }
+        try film("long-scroll") {
+            try phase("long scroll")
+            let line = text("All 100 shelves are sorted")
+            let end = line.frame.maxY
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+                .press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            appears(any("latest"), "reading earlier messages")
+            let reading = line.frame.maxY
+            XCTAssertGreaterThan(reading, end)
+            any("listButton").tap()
+            any("listButton").tap()
+            XCTAssertTrue(onScreen(any("latest")), "opening the list lost the reading place")
+            XCTAssertEqual(line.frame.maxY, reading, accuracy: 1)
+            any("latest").tap()
+            XCTAssertEqual(line.frame.maxY, end, accuracy: 1)
+        }
         for (way, name) in [(UIDeviceOrientation.landscapeLeft, "flat"), (.portrait, "upright")] {
             XCUIDevice.shared.orientation = way
             Thread.sleep(forTimeInterval: 3)
