@@ -32,6 +32,7 @@ struct SidePanels<Content: View>: View {
         let chat = columns && app.session(window.open).map { window.pane(of: $0) == .chat } == true
         let inset = chat ? settledInset : 0
         content
+            .environment(\.terminalColumnWidth, columns ? max(1, size.width - 2 * settledInset) : nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Lay out the chat at its settled width once. The outer translation owns
             // *all* horizontal motion, even when a button changes the width and centre together.
